@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
-import { naverBlog, naverMap, shopName, shopQuery } from "../../../lib/links";
+import { naverBlog, naverShop, shopQuery } from "../../../lib/links";
 import { getUserId } from "../../../lib/user";
 
 const CHOICES = [[1, "좋아요"], [0, "괜찮아요"], [-1, "싫어요"]];
@@ -92,7 +92,7 @@ export default function Party() {
               )}
               <p className="score">좋아요 {s.yes} · 괜찮아요 {s.ok} · 싫어요 {s.no}</p>
               <div className="actions">
-                <a href={naverMap(shopName(s.name))} target="_blank" rel="noreferrer">네이버지도</a>
+                <a href={naverShop(s)} target="_blank" rel="noreferrer">네이버지도</a>
                 <a className="blog" href={naverBlog(shopQuery(s))} target="_blank" rel="noreferrer">블로그 후기</a>
               </div>
             </li>

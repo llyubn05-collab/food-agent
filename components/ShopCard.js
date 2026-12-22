@@ -2,7 +2,7 @@
 // 식당 특징 카드 하나 (추천 목록, 이름 검색, 새로 생긴 가게에서 같이 쓴다)
 import { useState } from "react";
 import RatingForm from "./RatingForm";
-import { cleanAddress, naverBlog, naverMap, shopName, shopQuery } from "../lib/links";
+import { cleanAddress, naverBlog, naverMap, naverShop, shopQuery } from "../lib/links";
 
 // 2026-12-18 → 12월 18일
 const dayText = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
@@ -50,7 +50,7 @@ export default function ShopCard({ r, delivery, basket, onRated }) {
       )}
 
       <div className="actions">
-        <a href={naverMap(shopName(r.name))} target="_blank" rel="noreferrer">네이버지도</a>
+        <a href={naverShop(r)} target="_blank" rel="noreferrer">네이버지도</a>
         <a className="blog" href={naverBlog(q)} target="_blank" rel="noreferrer">블로그 후기</a>
         {address && <a className="blog" href={naverMap(address)} target="_blank" rel="noreferrer">건물 위치</a>}
         {delivery && <button onClick={copyName}>{copied ? "복사했어요" : "이름 복사"}</button>}

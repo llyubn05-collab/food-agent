@@ -84,7 +84,7 @@ async function runTool(name, input, place) {
     const data = [...near.data, ...(rated.data ?? []).filter((r) => r.n_ratings && !seen.has(r.id))];
     // 모델에게는 필요한 열만 짧게 보낸다 (토큰 = 비용 절약)
     return data.map((r) => ({
-      id: r.id, name: r.name, q: shopQuery(r), category: r.category_sub || r.category, distance_m: r.distance_m,
+      id: r.id, name: r.name, lat: r.lat, lon: r.lon, q: shopQuery(r), category: r.category_sub || r.category, distance_m: r.distance_m,
       good_price: r.good_price ? `${r.good_price_menu} ${r.good_price_won}원` : null,
       years: r.years_open, is_bar: r.is_bar,
       my_rating: r.n_ratings ? { overall: r.overall, taste: r.taste, visual: r.visual, mood: r.mood, price: r.price, price_per_person: r.price_per_person } : null,
@@ -159,8 +159,8 @@ export async function POST(req) {
           const tDb = Date.now();
           const out = await runTool(call.function.name, input, place);
           time.db += Date.now() - tDb;
-          (Array.isArray(out) ? out : [out]).forEach((r) => names.set(r.id, { name: r.name, q: r.q }));
-          content = JSON.stringify(out, (key, value) => (key === "q" ? undefined : value)); // 검색어는 화면용이라 AI에는 안 보낸다
+          (Array.isArray(out) ? out : [out]).forEach((r) => names.set(r.id, { name: r.name, q: r.q, lat: r.lat, lon: r.lon }));
+          content = JSON.stringify(out, (key, value) => (["q", "lat", "lon"].includes(key) ? undefined : value)); // 검색어와 좌표는 화면용이라 AI에는 안 보낸다
         } catch (e) {
           content = JSON.stringify({ error: String(e.message) });
         }

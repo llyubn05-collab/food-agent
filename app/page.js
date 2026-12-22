@@ -7,7 +7,7 @@ import PartyBar from "../components/PartyBar";
 import Report from "../components/Report";
 import ShopCard from "../components/ShopCard";
 import Together from "../components/Together";
-import { naverBlog, naverMap, shopName } from "../lib/links";
+import { naverBlog, naverShop } from "../lib/links";
 import { useBasket } from "../lib/basket";
 import { MIN_RATINGS } from "../lib/taste";
 import { getUserId } from "../lib/user";
@@ -231,7 +231,7 @@ function Agent({ place, mode, basket }) {
           <div className="row">
             {answer.picks?.map((p) => (
               <span key={p.id} className="pick">
-                <a className="naver" target="_blank" rel="noreferrer" href={naverMap(shopName(p.name))}>{p.name} 지도</a>
+                <a className="naver" target="_blank" rel="noreferrer" href={naverShop(p)}>{p.name} 지도</a>
                 <a className="naver blog" target="_blank" rel="noreferrer" href={naverBlog(p.q)}>후기</a>
                 <button type="button" disabled={basket.full && !basket.has(p.id)} onClick={() => basket.toggle(p)}>{basket.has(p.id) ? "담음" : "후보"}</button>
               </span>
