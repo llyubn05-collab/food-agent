@@ -46,6 +46,7 @@ export default function RatingForm({ restaurantId, onDone }) {
         <label>먹은 날 <input type="date" value={day} max={todayKST()} required onChange={(e) => setDay(e.target.value)} /></label>
         <select value={mode} onChange={(e) => setMode(e.target.value)} aria-label="먹은 방식">
           <option value="dine_in">매장</option>
+          <option value="takeout">포장</option>
           <option value="delivery">배달</option>
         </select>
       </div>

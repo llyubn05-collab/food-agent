@@ -10,6 +10,7 @@ import Together from "../components/Together";
 import { naverBlog, naverShop } from "../lib/links";
 import { useBasket } from "../lib/basket";
 import { MIN_RATINGS } from "../lib/taste";
+import { addExtra } from "../lib/service";
 import { getUserId } from "../lib/user";
 
 // 위치 권한이 없을 때 쓸 기준점 (역 좌표)
@@ -46,6 +47,7 @@ export default function Home() {
       {tab === "together" && <Together basket={basket} onFind={() => setTab("find")} />}
       {tab === "new" && <NewShops basket={basket} />}
       {tab === "report" && <Report />}
+      <p className="source"><a href="/about">이용 안내</a> · 날씨: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a></p>
       <PartyBar basket={basket} />
     </main>
   );
@@ -62,6 +64,7 @@ function Find({ basket }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState("dine_in"); // 가서 먹기 / 배달
+  const [confirmed, setConfirmed] = useState(false); // 배달이 확인된 곳만 보기
   const [q, setQ] = useState(""); // 가게 이름 검색어
   const [nRated, setNRated] = useState(0); // 내 평점 수 (10개부터 취향 순 정렬을 연다)
 
@@ -82,11 +85,15 @@ function Find({ basket }) {
       only_good_price: goodOnly,
       max_rows: 100,
     };
-    const { data, error } = sortBy === "taste"
-      ? await supabase.rpc("nearby_for_me", { ...filters, my_id: getUserId() })
-      : await supabase.rpc("nearby_restaurants", { ...filters, sort_by: sortBy });
+    let query;
+    if (mode === "delivery" && confirmed) { // 반경 안 전체에서 배달이 확인된 가게만 고른다
+      const { data: ids } = await supabase.rpc("service_shop_ids", { what: "delivery" });
+      query = supabase.rpc("nearby_restaurants", { ...filters, max_rows: 10000, sort_by: sortBy === "score" ? "score" : "distance" }).in("id", ids ?? []);
+    } else if (sortBy === "taste") query = supabase.rpc("nearby_for_me", { ...filters, my_id: getUserId() });
+    else query = supabase.rpc("nearby_restaurants", { ...filters, sort_by: sortBy });
+    const { data, error } = await query;
     if (error) setError(error.message);
-    else setRows(data);
+    else setRows(await addExtra(supabase, data, getUserId()));
     setLoading(false);
   }
 
@@ -97,10 +104,10 @@ function Find({ basket }) {
       .select("id,name,category,category_sub,road_address,lat,lon,years_open,good_price,good_price_menu,good_price_won,is_bar")
       .ilike("name", `%${word}%`).limit(50);
     if (error) setError(error.message);
-    else setRows(data);
+    else setRows(await addExtra(supabase, data, getUserId()));
     setLoading(false);
   }
-  useEffect(() => { search(); }, [place, radius, category, noBar, goodOnly, sortBy]);
+  useEffect(() => { search(); }, [place, radius, category, noBar, goodOnly, sortBy, mode, confirmed]);
 
   // 브라우저 위치 권한으로 현재 좌표 받기 (좌표는 DB에 저장하지 않음)
   function useMyLocation() {
@@ -120,7 +127,7 @@ function Find({ basket }) {
         </div>
         {mode === "delivery" && (
           <p className="meta">
-            배달되는 가게인지는 데이터에 없어요. 이름을 복사해서 앱에서 찾아보세요:{" "}
+            초록색 "배달 가능"은 이용자가 확인해 준 곳이에요. 미확인인 곳은 이름을 복사해 앱에서 찾아보세요:{" "}
             <a href="https://www.baemin.com" target="_blank" rel="noreferrer">배달의민족</a>{" · "}
             <a href="https://www.coupangeats.com" target="_blank" rel="noreferrer">쿠팡이츠</a>{" · "}
             <a href="https://www.yogiyo.co.kr" target="_blank" rel="noreferrer">요기요</a>
@@ -146,7 +153,7 @@ function Find({ basket }) {
           </select>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
             <option value="distance">가까운 순</option>
-            <option value="score">내 점수 높은 순</option>
+            <option value="score">모두의 점수 높은 순</option>
             <option value="taste" disabled={nRated < MIN_RATINGS}>
               {nRated < MIN_RATINGS ? `내 취향 순 (평가 ${MIN_RATINGS - nRated}개 더 필요)` : "내 취향 순"}
             </option>
@@ -156,6 +163,7 @@ function Find({ basket }) {
         <div className="row">
           <label className="check"><input type="checkbox" checked={noBar} onChange={(e) => setNoBar(e.target.checked)} /> 술집 빼기</label>
           <label className="check"><input type="checkbox" checked={goodOnly} onChange={(e) => setGoodOnly(e.target.checked)} /> 착한가격만</label>
+          {mode === "delivery" && <label className="check"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> 배달 확인된 곳만</label>}
         </div>
       </section>
 
@@ -175,6 +183,9 @@ function Find({ basket }) {
         {loading ? "찾는 중..." : rows[0] && rows[0].distance_m == null ? `이름 검색 ${rows.length}곳` : `${place.name} 기준 ${rows.length}곳${rows.length === 100 ? " (가까운 100곳까지)" : ""}`}
       </p>
       {error && <p className="error">{error}</p>}
+      {!loading && !error && confirmed && mode === "delivery" && rows.length === 0 && (
+        <p className="meta">이 근처에는 아직 확인된 배달 가게가 없어요. 카드의 "배달·포장 알려주기"로 첫 번째로 알려 주세요.</p>
+      )}
 
       <ul className="cards">
         {rows.map((r) => <ShopCard key={r.id} r={r} delivery={mode === "delivery"} basket={basket} onRated={() => { search(); countMine(); }} />)}
@@ -224,6 +235,9 @@ function Agent({ place, mode, basket }) {
       <div className="row">
         {examples.map((q) => <button key={q} type="button" className="chip" onClick={(e) => ask(e, q)}>{q}</button>)}
       </div>
+      <p className="ainote">
+        입력한 말은 Google AI로 전달되니 개인정보는 적지 마세요.{answer?.left != null && ` 오늘 ${answer.left}번 더 추천받을 수 있어요.`}
+      </p>
       {answer?.error && <p className="error">{answer.error}</p>}
       {answer?.reply && (
         <div className="answer">

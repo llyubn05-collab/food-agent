@@ -6,6 +6,7 @@ import Taste from "./Taste";
 import { getUserId, setUserId, todayKST } from "../lib/user";
 
 const won = (n) => `${Number(n ?? 0).toLocaleString()}원`;
+const MODES = { dine_in: "매장", takeout: "포장", delivery: "배달" };
 const shift = (month, n) => {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
@@ -18,6 +19,8 @@ export default function Report() {
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [note, setNote] = useState("");
+  const [sure, setSure] = useState(false);
+  const [version, setVersion] = useState(0); // 바뀌면 내 취향을 다시 계산한다
   const [userId, setUser] = useState(""); // 화면이 뜬 뒤에 읽는다 (서버에는 저장소가 없어서)
   useEffect(() => { setUser(getUserId()); }, []);
 
@@ -36,6 +39,13 @@ export default function Report() {
     } catch {
       setNote("복사가 막혔어요. 브라우저의 클립보드 권한을 확인해 주세요.");
     }
+  }
+  async function deleteAll() {
+    if (!sure) return setSure(true); // 되돌릴 수 없으니 한 번 더 누르게 한다
+    const { error } = await supabase.rpc("delete_my_data", { my_id: getUserId() });
+    setSure(false);
+    setNote(error ? error.message : "내 기록을 모두 지웠어요.");
+    if (!error) { load(); setVersion(version + 1); }
   }
   function useCode(e) {
     e.preventDefault();
@@ -75,7 +85,7 @@ export default function Report() {
               <span>{won(c.won)} · {c.meals}끼</span>
             </div>
           ))}
-          <p className="meta">{data.by_mode.map((m) => `${m.mode === "delivery" ? "배달" : "매장"} ${m.meals}끼 ${won(m.won)}`).join(" · ")}</p>
+          <p className="meta">{data.by_mode.map((m) => `${MODES[m.mode]} ${m.meals}끼 ${won(m.won)}`).join(" · ")}</p>
 
           <h2>먹은 기록</h2>
           <ul className="log">
@@ -90,16 +100,17 @@ export default function Report() {
         </section>
       )}
 
-      {userId && <Taste userId={userId} />}
+      {userId && <Taste key={version} userId={userId} />}
 
       <details className="card">
-        <summary>다른 기기에서 이어 쓰기</summary>
+        <summary>내 기록 관리</summary>
         <p className="meta">기록은 "내 코드"로 구분돼요. 코드를 아는 사람은 리포트를 볼 수 있으니 남에게 보여 주지 마세요.</p>
         <form className="row" onSubmit={useCode}>
           <button type="button" onClick={copyCode}>내 코드 복사</button>
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="다른 기기의 코드 붙여 넣기" aria-label="다른 기기의 코드" />
           <button type="submit">연결</button>
         </form>
+        <button type="button" onClick={deleteAll}>{sure ? "정말 지울까요? 되돌릴 수 없어요" : "내 기록 모두 지우기"}</button>
         {note && <p className="meta">{note}</p>}
       </details>
     </>
