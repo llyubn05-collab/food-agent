@@ -245,6 +245,9 @@ async function checkOnMap(list, me) {
   return rest;
 }
 
+// 후기로만 알 수 있는 것을 물었는데 확인할 방법이 없었을 때 솔직하게 알리는 말
+const NOT_CHECKED = "물어본 조건은 아직 확인하지 못해서 가깝고 오래된 곳 위주로 골랐어요. 블로그에서 한 번 확인해 보세요.";
+
 // 우리 이용자 평가로 고르기: 3명 이상이 평가했고 물어본 항목이 모두 4점 이상인 곳. 3곳이 안 되면 null (아직 평가가 부족하다)
 const ENOUGH_PEOPLE = 3, GOOD_SCORE = 4;
 async function pickByRatings(place, me, seen) {
@@ -346,8 +349,7 @@ export async function POST(req) {
         const ids = [...new Set([...raw.matchAll(/\[#(\d+)\]/g)].map((m) => Number(m[1])))];
         const { reasons, note } = splitReply(raw);
         const picks = ids.filter((id) => names.has(id)).map((id) => ({ ...names.get(id), reason: cleanReason(reasons[id], names.get(id), message) }));
-        const askedMood = /분위기|조용|아늑|서비스|친절|데이트/.test(message);
-        const reply = picks.length ? note.split("\n").filter((line) => askedMood || !line.includes("분위기 평가")).join("\n") : raw.replace(/\s*\[#\d+\]/g, ""); // 가게는 카드로 보여 주니 나머지 말만 남긴다
+        const reply = picks.length ? (needsReviews(message) ? NOT_CHECKED : note.split("\n").filter((line) => !line.includes("분위기 평가")).join("\n")) : raw.replace(/\s*\[#\d+\]/g, ""); // 가게는 카드로 보여 주니 나머지 말만 남긴다
         return Response.json({ reply, picks, left: limitError ? null : left, time: { ...time, total: Date.now() - t0, region: process.env.VERCEL_REGION ?? "local" } });
       }
 
@@ -373,7 +375,7 @@ export async function POST(req) {
     if (e instanceof OpenAI.APIConnectionError || e.status) {
       console.log("AI 대신 직접 고름:", e.status ?? e.name, Date.now() - t0);
       const picks = first.slice(0, 3).map(({ card }) => ({ ...card, reason: facts(card, message)[0] ?? "" }));
-      if (picks.length) return Response.json({ picks, reply: "AI가 바빠서 조건에 맞는 순서로 골랐어요.", left: limitError ? null : left, why: e.status ?? e.name });
+      if (picks.length) return Response.json({ picks, reply: needsReviews(message) ? NOT_CHECKED : "AI가 바빠서 조건에 맞는 순서로 골랐어요.", left: limitError ? null : left, why: e.status ?? e.name });
       return Response.json({ error: "지금은 AI가 바빠요. 잠시 뒤에 다시 눌러 주세요." }, { status: 503 });
     }
     return Response.json({ error: e.message }, { status: 500 });
