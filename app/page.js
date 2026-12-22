@@ -26,7 +26,7 @@ import { addMyScore } from "../lib/scores";
 import { track } from "../lib/track";
 import { getUserId } from "../lib/user";
 
-const CATEGORIES = ["전체", ...TYPES];
+const CATEGORIES = ["전체", ...TYPES.filter((t) => t !== "기타")];
 const TABS = [["find", "추천", ForkIcon], ["together", "같이 먹기", PeopleIcon], ["new", "새 가게", StoreIcon], ["report", "내 기록", BookIcon]];
 const START = { radius: 500, category: "전체", noBar: false, goodOnly: false, sortBy: "distance" };
 
