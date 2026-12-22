@@ -1,4 +1,6 @@
 // 이용 안내: 무엇을 저장하고 어디로 보내는지 (여러 사람이 쓰기 전에 꼭 필요한 화면)
+import TrackingSwitch from "../../components/TrackingSwitch";
+
 export const metadata = { title: "이용 안내 · 오늘 뭐 먹지" };
 
 export default function About() {
@@ -20,6 +22,10 @@ export default function About() {
 
       <h2>AI 추천</h2>
       <p>입력한 말, 기준 위치의 이름, 날씨, 가게 정보와 평균 점수, 내가 그 가게에 준 점수, 좋아하는 업종과 보통 쓰는 금액이 Google Gemini로 전달돼요. 무료 등급이라 이 내용이 Google 제품 개선에 쓰일 수 있으니 개인정보는 적지 마세요.</p>
+
+      <h2>이용 기록</h2>
+      <p>무엇이 불편한지 알기 위해 Google 애널리틱스로 방문과 버튼 누름을 기록할 수 있어요. 이때 쿠키를 쓰고, 기기 종류와 대략적인 지역 같은 기본 정보가 함께 남아요. 입력한 문장, 정확한 위치, 낸 돈, 별명, 초대 링크 번호는 보내지 않아요.</p>
+      <TrackingSwitch />
 
       <h2>내 기록 지우기</h2>
       <p>월간 리포트 아래의 "내 기록 관리"에서 평가와 투표를 한 번에 지울 수 있어요.</p>

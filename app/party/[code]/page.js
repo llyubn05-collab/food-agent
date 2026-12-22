@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import { naverBlog, naverShop, shopQuery } from "../../../lib/links";
+import { track } from "../../../lib/track";
 import { getUserId } from "../../../lib/user";
 
 const CHOICES = [[1, "좋아요"], [0, "괜찮아요"], [-1, "싫어요"]];
@@ -45,7 +46,7 @@ export default function Party() {
     setSaving(true);
     const { error } = await supabase.rpc("vote_party", { pid: code, my_id: getUserId(), my_name: name, votes });
     if (error) setError(error.message);
-    else { setSaved(true); await load(); }
+    else { setSaved(true); track("vote_party"); await load(); }
     setSaving(false);
   }
 
@@ -92,8 +93,8 @@ export default function Party() {
               )}
               <p className="score">좋아요 {s.yes} · 괜찮아요 {s.ok} · 싫어요 {s.no}</p>
               <div className="actions">
-                <a href={naverShop(s)} target="_blank" rel="noreferrer">네이버지도</a>
-                <a className="blog" href={naverBlog(shopQuery(s))} target="_blank" rel="noreferrer">블로그 후기</a>
+                <a href={naverShop(s)} onClick={() => track("open_map", { from: "party" })} target="_blank" rel="noreferrer">네이버지도</a>
+                <a className="blog" href={naverBlog(shopQuery(s))} onClick={() => track("open_blog", { from: "party" })} target="_blank" rel="noreferrer">블로그 후기</a>
               </div>
             </li>
           ))}

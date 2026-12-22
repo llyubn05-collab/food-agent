@@ -2,6 +2,7 @@
 // 먹은 기록 남기기: 맛·비주얼·분위기·가격 1~5점 + 날짜 + 1인 가격
 import { useState } from "react";
 import { supabase } from "../lib/supabase";
+import { track } from "../lib/track";
 import { getUserId, todayKST } from "../lib/user";
 
 const SCORES = [["taste", "맛"], ["visual", "비주얼"], ["mood", "분위기"], ["price", "가격"]];
@@ -26,7 +27,7 @@ export default function RatingForm({ restaurantId, onDone }) {
     });
     setSaving(false);
     if (error) setError(error.message);
-    else onDone();
+    else { track("rate_shop"); onDone(); }
   }
 
   return (

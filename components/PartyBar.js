@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { saveParty } from "../lib/basket";
 import { supabase } from "../lib/supabase";
+import { track } from "../lib/track";
 import { todayKST } from "../lib/user";
 
 export default function PartyBar({ basket }) {
@@ -21,6 +22,7 @@ export default function PartyBar({ basket }) {
     setBusy(false);
     if (error) return setNote(error.message);
     setLink(`${location.origin}/party/${data}`);
+    track("create_party", { shop_count: shops.length });
     saveParty({ id: data, title, day: todayKST() });
     basket.clear();
   }

@@ -12,6 +12,7 @@ import { naverBlog, naverShop } from "../lib/links";
 import { useBasket } from "../lib/basket";
 import { MIN_RATINGS } from "../lib/taste";
 import { addMyScore } from "../lib/scores";
+import { track } from "../lib/track";
 import { getUserId } from "../lib/user";
 
 // 위치 권한이 없을 때 쓸 기준점 (역 좌표)
@@ -41,7 +42,7 @@ export default function Home() {
       </header>
       <nav className="row tabs">
         {TABS.map(([key, label]) => (
-          <button key={key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>{label}</button>
+          <button key={key} className={tab === key ? "on" : ""} onClick={() => { setTab(key); track("view_tab", { tab: key }); }}>{label}</button>
         ))}
       </nav>
       {tab === "find" && <Find basket={basket} />}
@@ -193,6 +194,7 @@ function Agent({ place, basket }) {
     const message = q ?? text;
     if (!message.trim()) return;
     setText(message);
+    track("ask_ai", { input: examples.includes(message) ? "example" : "typed", location: place.name === "내 위치" ? "gps" : "station" });
     setBusy(true);
     setAnswer(null);
     try {
@@ -201,7 +203,10 @@ function Agent({ place, basket }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message, place, myId: getUserId() }),
       });
-      setAnswer(await res.json());
+      const result = await res.json();
+      setAnswer(result);
+      if (result.error) track("ai_error", { reason: res.status === 429 ? "limit" : "error" });
+      else track("view_picks", { pick_count: result.picks?.length ?? 0 });
     } catch (err) {
       setAnswer({ error: String(err) });
     }
@@ -232,8 +237,8 @@ function Agent({ place, basket }) {
           <div className="row">
             {answer.picks?.map((p) => (
               <span key={p.id} className="pick">
-                <a className="naver" target="_blank" rel="noreferrer" href={naverShop(p)}>{p.name} 지도</a>
-                <a className="naver blog" target="_blank" rel="noreferrer" href={naverBlog(p.q)}>후기</a>
+                <a className="naver" target="_blank" rel="noreferrer" href={naverShop(p)} onClick={() => track("open_map", { from: "ai" })}>{p.name} 지도</a>
+                <a className="naver blog" target="_blank" rel="noreferrer" href={naverBlog(p.q)} onClick={() => track("open_blog", { from: "ai" })}>후기</a>
                 <button type="button" disabled={basket.full && !basket.has(p.id)} onClick={() => basket.toggle(p)}>{basket.has(p.id) ? "담음" : "후보"}</button>
               </span>
             ))}

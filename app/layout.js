@@ -1,4 +1,5 @@
 import "./globals.css";
+import Analytics from "../components/Analytics";
 
 export const metadata = {
   title: "오늘 뭐 먹지 · 관악",
@@ -8,7 +9,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body><Analytics />{children}</body>
     </html>
   );
 }

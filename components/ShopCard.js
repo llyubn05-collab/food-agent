@@ -3,6 +3,7 @@
 import { useState } from "react";
 import BlogPosts from "./BlogPosts";
 import RatingForm from "./RatingForm";
+import { track } from "../lib/track";
 import { cleanAddress, naverBlog, naverMap, naverShop, shopQuery } from "../lib/links";
 
 // 2026-12-18 → 12월 18일
@@ -41,10 +42,10 @@ export default function ShopCard({ r, basket, onRated }) {
       )}
 
       <div className="actions">
-        <a href={naverShop(r)} target="_blank" rel="noreferrer">네이버지도</a>
+        <a href={naverShop(r)} onClick={() => track("open_map", { from: "list" })} target="_blank" rel="noreferrer">네이버지도</a>
         {process.env.NEXT_PUBLIC_BLOG_INLINE
-          ? <button onClick={() => flip("blog")}>블로그 후기</button>
-          : <a className="blog" href={naverBlog(shopQuery(r))} target="_blank" rel="noreferrer">블로그 후기</a>}
+          ? <button onClick={() => { if (open !== "blog") track("open_blog", { from: "list" }); flip("blog"); }}>블로그 후기</button>
+          : <a className="blog" href={naverBlog(shopQuery(r))} onClick={() => track("open_blog", { from: "list" })} target="_blank" rel="noreferrer">블로그 후기</a>}
         {address && <a className="blog" href={naverMap(address)} target="_blank" rel="noreferrer">건물 위치</a>}
         {basket && (
           <button className={basket.has(r.id) ? "on" : ""} disabled={basket.full && !basket.has(r.id)} onClick={() => basket.toggle(r)}>
