@@ -10,6 +10,7 @@ import { PLACES } from "../../../lib/places";
 
 export const dynamic = "force-dynamic";
 const MAX_SHOPS = 100;
+const COMMON = new Set(["이상적인"]); // 가게 이름이지만 보통 다른 뜻으로 찾는 말
 const DAY = 86400000;
 const ymd = (t) => new Date(t).toISOString().slice(0, 10);
 const average = (list) => list.reduce((s, x) => s + x, 0) / list.length;
@@ -20,7 +21,7 @@ export async function GET(req) {
   const { data } = await supabase.rpc("nearby_restaurants", { my_lat: place.lat, my_lon: place.lon, radius_m: 700, max_rows: 1000 });
   // 이름이 짧거나 흔하면 다른 뜻의 검색이 섞인다. 네 글자 이상이고 지점이 아닌 곳만 본다
   const shops = (data ?? []).filter((r) => !isGhost(r) && !isChain(r) && !/점\)?$/.test(r.name) && kindOf(r) !== "bar")
-    .map((r) => ({ ...r, word: shopName(r.name) })).filter((r) => /^[가-힣0-9 ]{4,}$/.test(r.word)).slice(0, MAX_SHOPS);
+    .map((r) => ({ ...r, word: shopName(r.name) })).filter((r) => /^[가-힣0-9 ]{4,}$/.test(r.word)).filter((r) => !COMMON.has(r.word)).slice(0, MAX_SHOPS);
   const today = Date.now() + 9 * 3600000; // 한국 날짜
   const groups = [];
   for (let i = 0; i < shops.length; i += 5) groups.push(shops.slice(i, i + 5));

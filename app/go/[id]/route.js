@@ -8,12 +8,14 @@ export async function GET(req, { params }) {
   const shop = await findShop(supabase, (await params).id);
   if (!shop) return new Response("없는 가게예요", { status: 404 });
   let word = shopName(shop.name); // 네이버에서 못 찾으면 우리 이름으로 연다
+  const seen = [];
   let found = "no"; // 확인용: yes 찾음 / no 못 찾음 / error 네이버가 답하지 않음
   if (hasNaver()) {
     try {
-      const hit = await matchShop(shop);
+      const hit = await matchShop(shop, seen);
       if (hit) { word = hit.word; found = "yes"; }
     } catch { found = "error"; }
   }
+  if (req.nextUrl?.searchParams.has("why")) return Response.json({ name: shop.name, road: shop.road_address, found, word, seen });
   return new Response(null, { status: 302, headers: { Location: naverMap(word), "Cache-Control": "no-store", "X-Naver-Match": found } });
 }

@@ -168,13 +168,14 @@ const CHEAP = /만\s*원|가성비|저렴|싼|싸게|착한/;
 const MOOD = /분위기|데이트|조용|아늑|예쁜/;
 const ONE_BOWL = /국밥|국\/탕|찌개|덮밥|라멘|돈가스|돈까스|카츠|우동|소바|분식|김밥|초밥|백반|국수|버거|카레|샌드위치|만두/;
 const FOR_GROUP = /구이|고기|삼겹|갈비|족발|보쌈|곱창|전골|해산물|뷔페|샤브|닭갈비|찜|횟집|참치/;
+const isSoup = (r) => /국\/탕|찌개|국밥|순대국|해장국|전골/.test(label(r)) && !/곱창|대창/.test(label(r));
 const label = (r) => `${r.category_sub ?? r.category ?? ""} ${r.name}`;
 
 // 이 가게를 고른 까닭 중 데이터로 확인되는 것만 문장으로 만든다. AI는 이 안에서만 이유를 쓴다
 function facts(r, text) {
   return [
     r.my_verdict === 1 && "또가자에 저장한 곳이에요.",
-    SOUP.test(text) && /국\/탕|찌개|국밥|전골/.test(label(r)) && "국물 요리를 하는 집이에요.",
+    SOUP.test(text) && isSoup(r) && "국물 요리를 하는 집이에요.",
     ALONE.test(text) && ONE_BOWL.test(label(r)) && !FOR_GROUP.test(label(r)) && "혼자 먹기 좋은 한 그릇 메뉴예요.",
     r.good_price && `${r.good_price_menu} ${r.good_price_won?.toLocaleString()}원인 착한가격업소예요.`,
     r.n_ratings > 0 && `이용자 ${r.n_ratings}명이 평균 ${r.overall}점을 줬어요.`,
@@ -184,12 +185,12 @@ function facts(r, text) {
 
 async function findFirst(place, me, seen) {
   const input = { food: foodFromWords(me.text), only_good_price: false };
-  const found = await runTool("search_restaurants", input, place, me, 60);
+  const found = await runTool("search_restaurants", input, place, me, 1000);
   const words = me.text.split(/\s+/).filter((w) => w.length >= 2); // "초밥"처럼 이름이나 업종에 그대로 있는 말
   const score = ({ card: r }) => {
     const t = label(r);
     let n = -r.distance_m / 500;
-    if (SOUP.test(me.text) && /국\/탕|찌개|국밥|전골/.test(t)) n += 5;
+    if (SOUP.test(me.text) && isSoup(r)) n += 5;
     if (words.some((w) => t.includes(w))) n += 4;
     if (CHEAP.test(me.text) && r.good_price) n += 4;
     if (ALONE.test(me.text)) n += FOR_GROUP.test(t) ? -2 : ONE_BOWL.test(t) ? 1 : 0;
@@ -275,10 +276,12 @@ export async function POST(req) {
     remember(first);
     messages[1].content += `\n\n[미리 찾은 가게: 반경 500m, 추천 점수가 높은 순서] ${forAI(first)}\n특별한 까닭이 없으면 앞에 있는 곳부터 골라. 이 안에 조건에 맞는 곳이 3곳 있으면 도구를 부르지 말고 바로 답해. 반경이나 음식 종류를 바꿔야 할 때만 도구를 불러.`;
 
+    // 거리를 따로 말하지 않았고 후보가 3곳 넘으면 AI는 고르기만 한다
+    const enough = first.length >= 3 && !/km|키로|미터|\d\s*m|멀|분 거리/i.test(message);
     const client = makeClient();
     for (let step = 0; step < MAX_STEPS; step++) {
       const tAi = Date.now(); // 고를 가게가 3곳 이상 모이면 더 찾지 않고 바로 답하게 한다 (AI를 두 번만 불러 빨라진다)
-      const completion = await client.chat.completions.create({ model: MODEL, messages, tools, reasoning_effort: "minimal", tool_choice: step > 0 && names.size >= 3 ? "none" : "auto" }, { timeout: Math.max(1000, TIME_LIMIT - (Date.now() - t0)) });
+      const completion = await client.chat.completions.create({ model: MODEL, messages, tools, reasoning_effort: "minimal", tool_choice: enough || (step > 0 && names.size >= 3) ? "none" : "auto" }, { timeout: Math.max(1000, TIME_LIMIT - (Date.now() - t0)) });
       time.ai += Date.now() - tAi;
       time.aiCalls += 1;
       // 정상 응답이 아니면 받은 내용을 그대로 보여 줘서 원인을 찾는다
