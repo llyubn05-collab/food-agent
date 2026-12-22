@@ -164,7 +164,15 @@ function foodFromWords(text) {
 // 말에서 바로 알 수 있는 조건으로 가게를 찾고 점수 순으로 놓는다. 점수의 근거는 모두 우리가 가진 데이터다
 const SOUP = /국물|국밥|탕|찌개|뜨끈|해장/;
 const ALONE = /혼밥|혼자|1인/;
-const CHEAP = /만\s*원|가성비|저렴|싼|싸게|착한/;
+const CHEAP = /가성비|저렴|싼|싸게|착한/;
+// 말한 금액 (만 원 이하 → 10000, 8천원 → 8000). 없으면 null
+function budget(text) {
+  const man = text.match(/(\d*)\s*만\s*(?:(\d)\s*천)?\s*원/);
+  if (man) return (Number(man[1]) || 1) * 10000 + (Number(man[2]) || 0) * 1000;
+  const chun = text.match(/(\d+)\s*천\s*원/);
+  if (chun) return Number(chun[1]) * 1000;
+  return Number(text.match(/(\d{1,2},?\d{3})\s*원/)?.[1].replace(",", "")) || null;
+}
 const MOOD = /분위기|데이트|조용|아늑|예쁜/;
 const ONE_BOWL = /국밥|국\/탕|찌개|덮밥|라멘|돈가스|돈까스|카츠|우동|소바|분식|김밥|초밥|백반|국수|버거|카레|샌드위치|만두/;
 const FOR_GROUP = /구이|고기|삼겹|갈비|족발|보쌈|곱창|전골|해산물|뷔페|샤브|닭갈비|찜|횟집|참치/;
@@ -187,12 +195,14 @@ async function findFirst(place, me, seen) {
   const input = { food: foodFromWords(me.text), only_good_price: false };
   const found = await runTool("search_restaurants", input, place, me, 1000);
   const words = me.text.split(/\s+/).filter((w) => w.length >= 2); // "초밥"처럼 이름이나 업종에 그대로 있는 말
+  const max = budget(me.text);
   const score = ({ card: r }) => {
     const t = label(r);
     let n = -r.distance_m / 500;
     if (SOUP.test(me.text) && isSoup(r)) n += 5;
     if (words.some((w) => t.includes(w))) n += 4;
-    if (CHEAP.test(me.text) && r.good_price) n += 4;
+    if ((max || CHEAP.test(me.text)) && r.good_price) n += max && r.good_price_won > max ? -4 : 4;
+    if (max && r.price_per_person) n += r.price_per_person > max ? -4 : 4;
     if (ALONE.test(me.text)) n += FOR_GROUP.test(t) ? -2 : ONE_BOWL.test(t) ? 1 : 0;
     if (r.my_verdict === 1) n += 1;
     if (r.my_verdict === 0) n -= 1;
