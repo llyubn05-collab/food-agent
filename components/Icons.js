@@ -1,4 +1,4 @@
-// 선으로 그린 아이콘과 밥공기 캐릭터 "밥이" (모두 직접 그린 그림)
+// 선으로 그린 아이콘과 밥공기 캐릭터 "냠냠이" (모두 직접 그린 그림)
 const Icon = ({ children, size = 24 }) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 );
@@ -35,7 +35,7 @@ export const FaceIcon = ({ value, size = 24 }) => (
 // mood: happy(기본) / joy(활짝 웃음)
 export function Bob({ width = 200, mood = "happy" }) {
   return (
-    <svg className="bob" role="img" aria-label="밥공기 캐릭터 밥이" width={width} height={Math.round((width * 190) / 220)} viewBox="0 0 220 190">
+    <svg className="bob" role="img" aria-label="밥공기 캐릭터 냠냠이" width={width} height={Math.round((width * 190) / 220)} viewBox="0 0 220 190">
       <ellipse cx="110" cy="180" rx="66" ry="7" fill={INK} opacity=".12" />
       <path d="M40 88C38 60 60 62 62 48 70 30 92 40 104 26c14-10 28 2 34 12 18-4 26 8 26 20 16 4 18 18 16 30z" fill="#fff" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
       <path d="M78 58l8 5M106 44l3 9M132 58l-8 4M98 70l9-2M146 72l-7 3M66 76l8-1" stroke="#F1E3B8" strokeWidth="5" strokeLinecap="round" />
