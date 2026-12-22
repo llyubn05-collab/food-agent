@@ -1,0 +1,14 @@
+import "./globals.css";
+
+export const metadata = {
+  title: "오늘 뭐 먹지 · 관악",
+  description: "관악구 공공데이터로 만든 내 근처 식당 추천",
+};
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="ko">
+      <body>{children}</body>
+    </html>
+  );
+}

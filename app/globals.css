@@ -1,0 +1,61 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Pretendard", system-ui, sans-serif; background: #fff8f0; color: #2b1d14; }
+main { max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; }
+header h1 { margin: 0; font-size: 34px; color: #d9480f; }
+.sub { margin: 4px 0 16px; color: #7a5a44; }
+.controls { background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 1px 4px #0001; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+button, select, input { font: inherit; font-size: 15px; }
+button, select { border: 1px solid #e3cdb8; background: #fff; border-radius: 999px; padding: 8px 14px; cursor: pointer; min-height: 40px; }
+button.on { background: #d9480f; color: #fff; border-color: #d9480f; }
+label { display: flex; align-items: center; gap: 8px; }
+.check { padding: 4px 6px; }
+.count { color: #7a5a44; margin: 16px 4px 8px; }
+.error { color: #c92a2a; }
+.cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.card { background: #fff; border-radius: 14px; padding: 14px 16px; box-shadow: 0 1px 4px #0001; }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.card h2 { margin: 0; font-size: 19px; }
+.dist { color: #d9480f; font-weight: 600; white-space: nowrap; }
+.meta { margin: 4px 0 8px; color: #7a5a44; font-size: 14px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.badge { background: #f4ece4; border-radius: 6px; padding: 3px 8px; font-size: 13px; }
+.badge.good { background: #d3f9d8; color: #2b8a3e; }
+.badge.new { background: #ffe8cc; color: #d9480f; }
+.score { margin: 10px 0 0; font-size: 14px; }
+.score b { color: #d9480f; font-size: 17px; }
+.actions { display: flex; gap: 8px; margin-top: 10px; }
+.actions a { background: #03c75a; color: #fff; border-radius: 999px; padding: 8px 14px; text-decoration: none; min-height: 40px; display: inline-flex; align-items: center; }
+.rating { margin-top: 10px; padding: 10px; background: #fff8f0; border-radius: 10px; display: grid; gap: 6px; }
+.scorerow { display: flex; align-items: center; gap: 4px; }
+.scorerow span { width: 56px; font-size: 14px; }
+.scorerow button { padding: 4px 10px; min-height: 34px; }
+.rating input { padding: 8px; border: 1px solid #e3cdb8; border-radius: 8px; }
+.source { margin: 10px 0 0; font-size: 12px; color: #a08670; }
+.agent { margin-top: 12px; background: #2b1d14; color: #fff8f0; border-radius: 14px; padding: 12px; }
+.agent input { flex: 1 1 240px; padding: 10px 12px; border-radius: 999px; border: 0; font-size: 16px; }
+.agent .chip { background: transparent; color: #ffd8a8; border-color: #6b4a33; font-size: 14px; min-height: 36px; padding: 6px 12px; }
+.answer { background: #fff8f0; color: #2b1d14; border-radius: 10px; padding: 8px 14px; margin-top: 8px; }
+.answer p { margin: 6px 0; }
+.answer b { color: #d9480f; }
+.naver { background: #03c75a; color: #fff; border-radius: 999px; padding: 6px 12px; text-decoration: none; font-size: 14px; }
+.tabs { margin-bottom: 12px; }
+.find { margin-top: 12px; }
+.find input, .card input { flex: 1 1 200px; min-width: 0; padding: 10px 14px; border: 1px solid #e3cdb8; border-radius: 10px; background: #fff; font-size: 16px; }
+.controls .meta a { color: #d9480f; }
+.agent .error { color: #ffa8a8; }
+.report h2 { margin: 18px 0 6px; font-size: 16px; }
+.big { margin: 0; font-size: 34px; font-weight: 700; color: #d9480f; }
+.bar { display: grid; grid-template-columns: minmax(0, 7em) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 14px; margin: 6px 0; }
+.bar i { height: 12px; min-width: 2px; background: #d9480f; border-radius: 4px; }
+.log { list-style: none; margin: 0; padding: 0; }
+.log li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid #f4ece4; font-size: 14px; }
+.log b { flex: 1; min-width: 0; }
+details.card { margin-top: 12px; }
+summary { cursor: pointer; min-height: 32px; }
+button:disabled { opacity: .5; cursor: default; }
+.report { margin-top: 12px; }
+.rating label { white-space: nowrap; }
+.actions a.blog, .naver.blog { background: #fff; color: #1b7a3d; border: 1px solid #1b7a3d; }
+.pick { display: inline-flex; gap: 4px; }
+.pick .naver { display: inline-flex; align-items: center; }

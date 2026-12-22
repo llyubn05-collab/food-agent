@@ -1,0 +1,102 @@
+"use client";
+// 월간 리포트: DB 함수 monthly_report가 집계한 결과를 보여 준다
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { getUserId, setUserId, todayKST } from "../lib/user";
+
+const won = (n) => `${Number(n ?? 0).toLocaleString()}원`;
+const shift = (month, n) => {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+};
+
+export default function Report() {
+  const thisMonth = todayKST().slice(0, 7);
+  const [month, setMonth] = useState(thisMonth);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
+
+  const load = useCallback(async () => {
+    setError("");
+    const { data, error } = await supabase.rpc("monthly_report", { my_id: getUserId(), any_day: `${month}-01` });
+    if (error) setError(error.message);
+    else setData(data);
+  }, [month]);
+  useEffect(() => { load(); }, [load]);
+
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(getUserId());
+      setNote("복사했어요. 다른 기기의 이 화면에 붙여 넣으세요.");
+    } catch {
+      setNote("복사가 막혔어요. 브라우저의 클립보드 권한을 확인해 주세요.");
+    }
+  }
+  function useCode(e) {
+    e.preventDefault();
+    if (setUserId(code)) { setCode(""); setNote("이 기기에 연결했어요."); load(); }
+    else setNote("코드 형식이 맞지 않아요.");
+  }
+
+  const max = Math.max(1, ...(data?.by_category ?? []).map((c) => c.won));
+  const diff = data ? data.total - data.last_total : 0;
+
+  return (
+    <>
+      <section className="controls">
+        <div className="row">
+          <button onClick={() => setMonth(shift(month, -1))} aria-label="이전 달">‹</button>
+          <b>{month.replace("-", "년 ")}월</b>
+          <button onClick={() => setMonth(shift(month, 1))} disabled={month >= thisMonth} aria-label="다음 달">›</button>
+        </div>
+      </section>
+      {error && <p className="error">{error}</p>}
+
+      {data && data.meals === 0 && <p className="count">이 달에는 기록이 없어요. 가게 카드의 "평가하기"로 남기면 여기에 모여요.</p>}
+      {data && data.meals > 0 && (
+        <section className="card report">
+          <p className="big">{won(data.total)}</p>
+          <p className="meta">
+            {data.meals}끼 · 한 끼 평균 {data.average ? won(data.average) : "알 수 없음"}
+            {data.last_total > 0 && ` · 지난달보다 ${won(Math.abs(diff))} ${diff >= 0 ? "더 씀" : "덜 씀"}`}
+          </p>
+          {data.no_price > 0 && <p className="meta">금액을 안 적은 {data.no_price}끼는 합계에서 빠졌어요.</p>}
+
+          <h2>업종별</h2>
+          {data.by_category.map((c) => (
+            <div key={c.cat} className="bar">
+              <span>{c.cat}</span>
+              <i style={{ width: `${(c.won / max) * 100}%` }} />
+              <span>{won(c.won)} · {c.meals}끼</span>
+            </div>
+          ))}
+          <p className="meta">{data.by_mode.map((m) => `${m.mode === "delivery" ? "배달" : "매장"} ${m.meals}끼 ${won(m.won)}`).join(" · ")}</p>
+
+          <h2>먹은 기록</h2>
+          <ul className="log">
+            {data.records.map((x) => (
+              <li key={x.id}>
+                <span>{x.eaten_on.slice(5).replace("-", "/")}</span>
+                <b>{x.name}</b>
+                <span>{x.overall}점 · {x.won ? won(x.won) : "금액 없음"}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <details className="card">
+        <summary>다른 기기에서 이어 쓰기</summary>
+        <p className="meta">기록은 "내 코드"로 구분돼요. 코드를 아는 사람은 리포트를 볼 수 있으니 남에게 보여 주지 마세요.</p>
+        <form className="row" onSubmit={useCode}>
+          <button type="button" onClick={copyCode}>내 코드 복사</button>
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="다른 기기의 코드 붙여 넣기" aria-label="다른 기기의 코드" />
+          <button type="submit">연결</button>
+        </form>
+        {note && <p className="meta">{note}</p>}
+      </details>
+    </>
+  );
+}
