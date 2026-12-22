@@ -151,15 +151,16 @@ function foodFromWords(text) {
   return names.find((f) => text.includes(f)) ?? names.find((f) => FOODS[f].test(text));
 }
 
-// 말에서 음식 종류와 국물 여부만 알아내서 또가자, 좋아하는 음식, 가까운 순으로 고른다
-async function pickWithoutAI(place, me) {
+// 말에서 바로 알 수 있는 조건으로 가게를 찾고, 말에 맞는 곳 → 또가자 → 좋아하는 음식 → 가까운 순으로 놓는다
+const SOUP = /국물|국밥|탕|찌개|뜨끈|해장/;
+async function findFirst(place, me) {
   const found = await runTool("search_restaurants", { food: foodFromWords(me.text) }, place, me);
-  const cards = found.map((x) => x.card);
-  const wants = /국물|국밥|탕|찌개|뜨끈/.test(me.text) ? /국\/탕|찌개|국밥|전골/ : null;
+  const label = (r) => `${r.category_sub ?? ""} ${r.name}`;
   const words = me.text.split(/\s+/).filter((w) => w.length >= 2); // "초밥"처럼 이름이나 업종에 그대로 있는 말
-  const score = (r) => (wants?.test(`${r.category_sub} ${r.name}`) ? 5 : 0) + (words.some((w) => `${r.category_sub} ${r.name}`.includes(w)) ? 4 : 0) + (r.my_verdict === 1 ? 1 : 0) + (me.prefs.foods.some((f) => isFood(r, f)) ? 1 : 0) - r.distance_m / 500;
-  return cards.sort((a, b) => score(b) - score(a)).slice(0, 3)
-    .map((r) => ({ ...r, reason: r.my_verdict === 1 ? "또가자에 저장한 곳이에요." : "" }));
+  const score = ({ card: r }) =>
+    (SOUP.test(me.text) && /국\/탕|찌개|국밥|전골/.test(label(r)) ? 5 : 0) + (words.some((w) => label(r).includes(w)) ? 4 : 0) +
+    (r.my_verdict === 1 ? 1 : 0) + (me.prefs.foods.some((f) => isFood(r, f)) ? 1 : 0) - r.distance_m / 500;
+  return found.sort((x, y) => score(y) - score(x)).slice(0, 12);
 }
 
 export async function POST(req) {
@@ -183,7 +184,8 @@ export async function POST(req) {
   ]);
   const taste = tasteText(mine.data);
   const me = { id: myId, prefs: cleanPrefs(prefs), kind: kindFromWords(message), text: message };
-  const likes = [me.prefs.foods.length && `[좋아하는 음식: ${me.prefs.foods.join(", ")}]`, me.prefs.matters.length && `[중요한 점: ${me.prefs.matters.join(", ")}]`].filter(Boolean).join(" ");
+  const specific = foodFromWords(message) || SOUP.test(message); // 먹고 싶은 것을 말했으면 평소 취향은 AI에 보내지 않는다
+  const likes = [!specific && me.prefs.foods.length && `[좋아하는 음식: ${me.prefs.foods.join(", ")}]`, me.prefs.matters.length && `[중요한 점: ${me.prefs.matters.join(", ")}]`].filter(Boolean).join(" ");
   const messages = [
     { role: "system", content: SYSTEM },
     { role: "user", content: `[기준 위치: ${place.name}] [지금: ${contextText(ctx)}]${likes ? ` ${likes}` : ""}${taste ? ` [내 취향: ${taste}]` : ""}\n${message}` },
@@ -198,13 +200,14 @@ export async function POST(req) {
   // 화면용 값과 좌표, 메모는 AI에 안 보낸다
   const forAI = (out) => JSON.stringify(out, (key, value) => (["card", "lat", "lon", "my_memo"].includes(key) ? undefined : value));
 
+  let first = [];
   try {
     // 말에서 알 수 있는 조건으로 먼저 찾아서 함께 보낸다. 이 안에서 고를 수 있으면 AI를 한 번만 부르면 된다
     const tFirst = Date.now();
-    const first = await runTool("search_restaurants", { food: foodFromWords(message) }, place, me);
+    first = await findFirst(place, me);
     time.db += Date.now() - tFirst;
     remember(first);
-    messages[1].content += `\n\n[미리 찾은 가게: 반경 500m] ${forAI(first)}\n이 안에 조건에 맞는 곳이 3곳 있으면 도구를 부르지 말고 바로 답해. 반경이나 음식 종류를 바꿔야 할 때만 도구를 불러.`;
+    messages[1].content += `\n\n[미리 찾은 가게: 반경 500m, 말에 잘 맞는 순서] ${forAI(first)}\n이 안에 조건에 맞는 곳이 3곳 있으면 도구를 부르지 말고 바로 답해. 반경이나 음식 종류를 바꿔야 할 때만 도구를 불러.`;
 
     const client = makeClient();
     for (let step = 0; step < MAX_STEPS; step++) {
@@ -252,7 +255,7 @@ export async function POST(req) {
     // AI가 늦거나(시간 초과) 바쁘면(429, 503) 조건에 맞는 가까운 곳을 직접 골라 준다
     if (e instanceof OpenAI.APIConnectionError || e.status) {
       console.log("AI 대신 직접 고름:", e.status ?? e.name, Date.now() - t0);
-      const picks = await pickWithoutAI(place, me).catch(() => []);
+      const picks = first.slice(0, 3).map(({ card }) => ({ ...card, reason: card.my_verdict === 1 ? "또가자에 저장한 곳이에요." : "" }));
       if (picks.length) return Response.json({ picks, reply: "AI가 바빠서 가까운 곳으로 골랐어요. 다시 누르면 AI가 골라 줘요.", left: limitError ? null : left, why: e.status ?? e.name });
       return Response.json({ error: "지금은 AI가 바빠요. 잠시 뒤에 다시 눌러 주세요." }, { status: 503 });
     }
