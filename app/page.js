@@ -6,6 +6,7 @@ import NewShops from "../components/NewShops";
 import PartyBar from "../components/PartyBar";
 import Report from "../components/Report";
 import ShopCard from "../components/ShopCard";
+import Together from "../components/Together";
 import { naverBlog, naverMap, shopName } from "../lib/links";
 import { useBasket } from "../lib/basket";
 import { MIN_RATINGS } from "../lib/taste";
@@ -19,9 +20,9 @@ const PLACES = [
   { name: "사당역", lat: 37.4765, lon: 126.9816 },
 ];
 const CATEGORIES = ["전체", "한식", "일식", "중국식", "경양식", "분식", "커피숍", "호프/통닭", "기타"];
-const TABS = [["find", "추천"], ["new", "새로 생긴 가게"], ["report", "월간 리포트"]];
+const TABS = [["find", "추천"], ["together", "같이 먹기"], ["new", "새로 생긴 가게"], ["report", "월간 리포트"]];
 
-// 탭 세 개: 추천 / 새로 생긴 가게 / 월간 리포트
+// 탭 네 개: 추천 / 같이 먹기 / 새로 생긴 가게 / 월간 리포트
 export default function Home() {
   const [tab, setTab] = useState("find");
   const basket = useBasket(); // 같이 먹기 후보
@@ -42,6 +43,7 @@ export default function Home() {
         ))}
       </nav>
       {tab === "find" && <Find basket={basket} />}
+      {tab === "together" && <Together basket={basket} onFind={() => setTab("find")} />}
       {tab === "new" && <NewShops basket={basket} />}
       {tab === "report" && <Report />}
       <PartyBar basket={basket} />
@@ -164,6 +166,11 @@ function Find({ basket }) {
         <button type="submit">찾기</button>
       </form>
 
+      <p className="meta tasteline">
+        {nRated < MIN_RATINGS
+          ? `취향 학습 ${nRated}/${MIN_RATINGS} · 먹어 본 가게를 평가하면 내 취향대로 추천해요`
+          : "취향 학습 완료 · 위에서 \"내 취향 순\"을 골라 보세요"}
+      </p>
       <p className="count">
         {loading ? "찾는 중..." : rows[0] && rows[0].distance_m == null ? `이름 검색 ${rows.length}곳` : `${place.name} 기준 ${rows.length}곳${rows.length === 100 ? " (가까운 100곳까지)" : ""}`}
       </p>

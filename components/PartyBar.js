@@ -1,7 +1,9 @@
 "use client";
 // 화면 아래 고정 막대: 담은 후보로 초대 링크를 만들어 친구에게 보낸다
 import { useState } from "react";
+import { saveParty } from "../lib/basket";
 import { supabase } from "../lib/supabase";
+import { todayKST } from "../lib/user";
 
 export default function PartyBar({ basket }) {
   const [title, setTitle] = useState("오늘 뭐 먹지");
@@ -19,6 +21,7 @@ export default function PartyBar({ basket }) {
     setBusy(false);
     if (error) return setNote(error.message);
     setLink(`${location.origin}/party/${data}`);
+    saveParty({ id: data, title, day: todayKST() });
     basket.clear();
   }
 
