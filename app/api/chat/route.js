@@ -12,9 +12,10 @@ import { contextText, getContext } from "../../../lib/context";
 // 환경변수 GEMINI_API_KEY(Google AI Studio에서 발급), GEMINI_MODEL(선택)
 // 요청이 올 때 만든다 (빌드할 때는 키가 없어서)
 const makeClient = () =>
-  new OpenAI({ baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", apiKey: process.env.GEMINI_API_KEY, timeout: 15000, maxRetries: 1 });
+  new OpenAI({ baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", apiKey: process.env.GEMINI_API_KEY, maxRetries: 0 });
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 15; // 한 사람이 하루에 추천받을 수 있는 횟수 (무료 한도를 모두가 나눠 쓴다)
+const TIME_LIMIT = 14000; // AI를 기다리는 시간(ms). 넘으면 조건에 맞는 곳을 우리가 직접 고른다
 const MAX_STEPS = 6; // 도구 호출을 무한히 반복하지 않게 하는 안전장치 (비용 보호)
 
 // 모델에게 보여 줄 "쓸 수 있는 도구" 목록. 모델은 SQL을 직접 쓰지 않고 조건값만 정해요.
@@ -144,6 +145,18 @@ async function runTool(name, input, place, me) {
   throw new Error(`알 수 없는 도구: ${name}`);
 }
 
+// 말에서 음식 종류와 국물 여부만 알아내서 또가자, 좋아하는 음식, 가까운 순으로 고른다
+async function pickWithoutAI(place, me) {
+  const food = Object.keys(FOODS).find((f) => f !== "카페" && (me.text.includes(f) || FOODS[f].test(me.text)));
+  const found = await runTool("search_restaurants", { food }, place, me);
+  const cards = found.map((x) => x.card);
+  const wants = /국물|국밥|탕|찌개|뜨끈/.test(me.text) ? /국\/탕|찌개|국밥|전골/ : null;
+  const words = me.text.split(/\s+/).filter((w) => w.length >= 2); // "초밥"처럼 이름이나 업종에 그대로 있는 말
+  const score = (r) => (wants?.test(`${r.category_sub} ${r.name}`) ? 5 : 0) + (words.some((w) => `${r.category_sub} ${r.name}`.includes(w)) ? 4 : 0) + (r.my_verdict === 1 ? 1 : 0) + (me.prefs.foods.some((f) => isFood(r, f)) ? 1 : 0) - r.distance_m / 500;
+  return cards.sort((a, b) => score(b) - score(a)).slice(0, 3)
+    .map((r) => ({ ...r, reason: r.my_verdict === 1 ? "또가자에 저장한 곳이에요." : "" }));
+}
+
 export async function POST(req) {
   const { message, place, myId, prefs } = await req.json();
   if (!message || !place?.lat) return Response.json({ error: "message와 place가 필요해요" }, { status: 400 });
@@ -180,7 +193,7 @@ export async function POST(req) {
     const client = makeClient();
     for (let step = 0; step < MAX_STEPS; step++) {
       const tAi = Date.now(); // 고를 가게가 3곳 이상 모이면 더 찾지 않고 바로 답하게 한다 (AI를 두 번만 불러 빨라진다)
-      const completion = await client.chat.completions.create({ model: MODEL, messages, tools, tool_choice: names.size >= 3 ? "none" : "auto" });
+      const completion = await client.chat.completions.create({ model: MODEL, messages, tools, reasoning_effort: "minimal", tool_choice: names.size >= 3 ? "none" : "auto" }, { timeout: Math.max(1000, TIME_LIMIT - (Date.now() - t0)) });
       time.ai += Date.now() - tAi;
       time.aiCalls += 1;
       // 정상 응답이 아니면 받은 내용을 그대로 보여 줘서 원인을 찾는다
@@ -220,11 +233,12 @@ export async function POST(req) {
     }
     return Response.json({ error: "도구를 너무 많이 불러서 멈췄어요. 조건을 더 구체적으로 말해 주세요." }, { status: 500 });
   } catch (e) {
-    if (e instanceof OpenAI.APIConnectionTimeoutError) {
-      return Response.json({ error: "AI가 늦어지고 있어요. 다시 눌러 주세요." }, { status: 504 });
-    }
-    if (e.status === 429) {
-      return Response.json({ error: "지금은 AI를 쓰는 사람이 많아 무료 한도에 걸렸어요. 잠시 뒤에 다시 해 주세요." }, { status: 429 });
+    // AI가 늦거나(시간 초과) 바쁘면(429, 503) 조건에 맞는 가까운 곳을 직접 골라 준다
+    if (e instanceof OpenAI.APIConnectionError || e.status) {
+      console.log("AI 대신 직접 고름:", e.status ?? e.name, Date.now() - t0);
+      const picks = await pickWithoutAI(place, me).catch(() => []);
+      if (picks.length) return Response.json({ picks, reply: "AI가 바빠서 가까운 곳으로 골랐어요. 다시 누르면 AI가 골라 줘요.", left: limitError ? null : left });
+      return Response.json({ error: "지금은 AI가 바빠요. 잠시 뒤에 다시 눌러 주세요." }, { status: 503 });
     }
     return Response.json({ error: e.message }, { status: 500 });
   }
