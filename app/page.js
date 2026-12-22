@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase";
 import NewShops from "../components/NewShops";
 import PartyBar from "../components/PartyBar";
 import Report from "../components/Report";
+import ShopMap from "../components/ShopMap";
 import ShopCard from "../components/ShopCard";
 import Together from "../components/Together";
 import { naverBlog, naverShop } from "../lib/links";
@@ -63,6 +64,7 @@ function Find({ basket }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showMap, setShowMap] = useState(false);
   const [q, setQ] = useState(""); // 가게 이름 검색어
   const [nRated, setNRated] = useState(0); // 내 평점 수 (10개부터 취향 순 정렬을 연다)
 
@@ -164,6 +166,13 @@ function Find({ basket }) {
         {loading ? "찾는 중..." : rows[0] && rows[0].distance_m == null ? `이름 검색 ${rows.length}곳` : `${place.name} 기준 ${rows.length}곳${rows.length === 100 ? " (가까운 100곳까지)" : ""}`}
       </p>
       {error && <p className="error">{error}</p>}
+
+      {process.env.NEXT_PUBLIC_NAVER_MAP_KEY && rows.length > 0 && (
+        <button onClick={() => setShowMap(!showMap)}>{showMap ? "지도 닫기" : "지도로 보기"}</button>
+      )}
+      {showMap && rows.length > 0 && (
+        <ShopMap place={place} rows={rows} onPick={(id) => document.getElementById(`shop-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+      )}
 
       <ul className="cards">
         {rows.map((r) => <ShopCard key={r.id} r={r} basket={basket} onRated={() => { search(); countMine(); }} />)}

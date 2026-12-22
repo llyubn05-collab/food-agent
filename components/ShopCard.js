@@ -14,7 +14,7 @@ export default function ShopCard({ r, basket, onRated }) {
   const flip = (name) => setOpen(open === name ? "" : name);
 
   return (
-    <li className="card">
+    <li className="card" id={`shop-${r.id}`}>
       <div className="top">
         <h2>{r.name}</h2>
         {r.distance_m != null && <span className="dist">{r.distance_m}m</span>}

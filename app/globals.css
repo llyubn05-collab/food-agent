@@ -87,3 +87,6 @@ main:has(.partybar) { padding-bottom: 220px; }
 .blogs li { padding: 10px 0; border-top: 1px solid #f4ece4; font-size: 14px; }
 .blogs li a { color: #1b7a3d; font-size: 15px; }
 .blogs li p { margin: 4px 0; }
+.shopmap { height: 320px; margin-top: 10px; border-radius: 14px; overflow: hidden; background: #f4ece4; }
+.mapnote { min-height: 40px; }
+.mapnote button { margin-left: 6px; padding: 4px 12px; min-height: 34px; font-size: 14px; }
