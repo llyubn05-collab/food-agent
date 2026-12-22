@@ -180,7 +180,7 @@ function Find({ basket, place, setPlace, prefs }) {
         </div>
       )}
       {find.kind === "new" && <p className="sub">최근 두 달 안에 영업 신고를 한 가게예요. 가까운 순서로 보여 드려요.</p>}
-      <form className="search" onSubmit={(e) => { e.preventDefault(); setFind(q.trim() ? { kind: "name", word: q.trim() } : { kind: "near" }); }}>
+      <form className="search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) track("search_name"); setFind(q.trim() ? { kind: "name", word: q.trim() } : { kind: "near" }); }}>
         <label className="searchbox"><SearchIcon /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="가게 이름 찾기" aria-label="가게 이름" /></label>
         <button type="button" onClick={() => setSheet(true)}><FilterIcon />조건{changed > 0 && <b className="dot">{changed}</b>}</button>
       </form>
@@ -279,7 +279,8 @@ function Agent({ place, basket, prefs, onRated }) {
     const message = example ?? text;
     if (!message.trim() || busy) return;
     setText(message);
-    track("ask_ai", { input: example ? "example" : "typed", location: place.name === "내 위치" ? "gps" : "station" });
+    track("ask_ai", { input: example ? "example" : "typed", location: place.name === "내 위치" ? "gps" : "station", again: message === asked.current });
+    const start = Date.now();
     setBusy(true);
     setAnswer(null);
     try {
@@ -293,7 +294,7 @@ function Agent({ place, basket, prefs, onRated }) {
       seen.current = [...(message === asked.current ? seen.current : []), ...(result.picks ?? []).map((p) => p.id)];
       asked.current = message;
       if (result.error) track("ai_error", { reason: res.status === 429 ? "limit" : "error" });
-      else track("view_picks", { pick_count: result.picks?.length ?? 0 });
+      else track("view_picks", { pick_count: result.found?.items.length || (result.picks?.length ?? 0), source: result.found ? "google" : result.from ?? "data", wait_seconds: Math.round((Date.now() - start) / 1000) });
     } catch {
       setAnswer({ error: "연결이 끊겼어요. 다시 눌러 주세요." });
     }
@@ -336,7 +337,7 @@ function Found({ items, search }) {
         <div key={x.name}>
           <h3>{x.name}</h3>
           <p>{x.reason}</p>
-          <p className="sources">{x.sources.map((s) => <a key={s.uri} href={s.uri} target="_blank" rel="noreferrer">{s.map && <span translate="no">Google Maps</span>} {s.title}</a>)}</p>
+          <p className="sources">{x.sources.map((s) => <a key={s.uri} href={s.uri} target="_blank" rel="noreferrer" onClick={() => track("open_source")}>{s.map && <span translate="no">Google Maps</span>} {s.title}</a>)}</p>
         </div>
       ))}
       {search && <iframe title="구글 검색어" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank"><style>body{margin:0}</style>${search}`} />}

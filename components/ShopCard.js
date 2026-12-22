@@ -58,7 +58,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason, sh
         <button type="button" className={r.my_verdict != null ? "on" : ""} aria-label={`${name} 또가자 기록`} onClick={() => setOpen("rate")}><FaceIcon value={r.my_verdict ?? "hi"} />{r.my_verdict != null ? verdictText(r.my_verdict) : "다녀왔어요"}</button>
         {basket && (
           <button type="button" className={picked ? "on" : "add"} aria-pressed={picked} aria-label={`${name} 같이 먹기 후보`}
-            disabled={basket.full && !picked} onClick={() => basket.toggle({ id: r.id, name })}>{picked ? <><CheckIcon />담았어요</> : <><PlusIcon />{basket.full ? `${MAX_SHOPS}곳 다 참` : "담기"}</>}</button>
+            disabled={basket.full && !picked} onClick={() => { if (!picked) track("add_shop", { from, shop_count: basket.shops.length + 1 }); basket.toggle({ id: r.id, name }); }}>{picked ? <><CheckIcon />담았어요</> : <><PlusIcon />{basket.full ? `${MAX_SHOPS}곳 다 참` : "담기"}</>}</button>
         )}
       </div>
 
