@@ -1,7 +1,7 @@
 // 에이전트 API: 사용자의 말 → AI 모델이 도구(DB 조회 함수)를 골라 호출 → 2~3곳 추천과 이유
 // 이 파일은 서버(Vercel)에서만 실행돼요. API 키는 브라우저로 절대 나가지 않아요.
 import OpenAI from "openai";
-import { askReviews, sameShops } from "../../../lib/reviews";
+import { askReviews, stationOf } from "../../../lib/reviews";
 import { needsReviews, scoredTopics } from "../../../lib/route";
 import { supabase } from "../../../lib/supabase";
 import { verdictText } from "../../../lib/notes";
@@ -273,6 +273,8 @@ async function pickByRatings(place, me, seen) {
   return found.slice(0, 3).map(({ card: r }) => ({ ...r, reason: `이용자 ${r.n_ratings}명이 ${topics.map((t) => `${t.name} ${Number(sumOf.get(r.id)[t.key]).toFixed(1)}점`).join(", ")}을 줬어요.` }));
 }
 
+export const maxDuration = 60; // 후기를 찾아볼 때는 10초 넘게 걸리기도 한다
+
 export async function POST(req) {
   const { message, place, myId, prefs, seen } = await req.json();
   if (!message || !place?.lat) return Response.json({ error: "message와 place가 필요해요" }, { status: 400 });
@@ -288,17 +290,21 @@ export async function POST(req) {
   }
 
   // 분위기, 서비스, 주차처럼 다녀온 사람만 아는 것: 우리 이용자 평가가 충분하면 그걸로 고르고,
-  // 부족하면 구글 지도 후기를 보는 AI가 찾는다. 그것도 안 되면 아래에서 우리 데이터로 고른다
+  // 부족하면 AI가 구글 지도 후기와 웹 글을 찾아본다. 그것도 안 되면 아래에서 우리 데이터로 고른다
   if (needsReviews(message)) {
     const t = Date.now();
     const old = Array.isArray(seen) ? seen.filter(Number.isInteger).slice(0, 50) : [];
     const picks = await pickByRatings(place, { id: myId, kind: kindFromWords(message), text: message }, new Set(old));
     if (picks) return Response.json({ picks, reply: "", from: "ratings", left: limitError ? null : left, time: { ai: 0, total: Date.now() - t } });
-    const { data: skip } = old.length ? await supabase.from("restaurants").select("name").in("id", old) : { data: [] };
-    const found = await askReviews(place, message, skip?.map((r) => r.name));
+    const station = stationOf(place);
+    const [near, { data: skip }] = await Promise.all([walkable(station), old.length ? supabase.from("restaurants").select("name").in("id", old) : { data: [] }]);
+    // 카페를 물었으면 카페만, 아니면 카페를 뺀 곳에서. 어디에나 있는 프랜차이즈는 빼고 가까운 500곳만 보낸다 (글자 수 = 비용)
+    const cafe = kindFromWords(message) === "cafe";
+    const rows = near.filter((r) => !isGhost(r) && !isChain(r) && (kindOf(r) === "cafe") === cafe).slice(0, 500);
+    const found = await askReviews(station, message, rows, skip?.map((r) => r.name));
     if (found) {
-      const near = await walkable(place);
-      const picks = await addMyScore(supabase, sameShops(found, near), myId);
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const picks = await addMyScore(supabase, found.items.map((x) => byId.get(x.id)).filter(Boolean), myId);
       return Response.json({ found, picks, left: limitError ? null : left, time: { ai: Date.now() - t, total: Date.now() - t } });
     }
   }

@@ -51,8 +51,11 @@ input[type="checkbox"] { width: 20px; min-height: 20px; accent-color: var(--ink)
 .pickhead h2 { font-size: 24px; }
 .picks > .meta { margin: 10px 4px 0; }
 
-.found { display: grid; gap: 10px; line-height: 1.55; }
-.found .sources { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--sub); }
+.found { display: grid; gap: 18px; line-height: 1.55; }
+.found h3 { margin-bottom: 2px; }
+.found .sources { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--sub); }
+.found .sources a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.found iframe { width: 100%; height: 60px; border: 0; }
 .mine { margin: 20px 4px 10px; }
 
 /* 추천을 기다리는 동안 */

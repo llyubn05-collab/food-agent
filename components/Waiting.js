@@ -5,7 +5,7 @@ import { Bob, Dish } from "./Icons";
 import { needsReviews } from "../lib/route";
 
 const STEPS = ["무슨 말인지 읽고 있어요", "걸어갈 만한 가게를 모으고 있어요", "지금도 있는 가게인지 확인하고 있어요", "세 곳으로 좁히고 있어요"];
-const LONG_STEPS = ["무슨 말인지 읽고 있어요", "말한 느낌에 맞는 곳을 찾아보고 있어요", "가게를 하나씩 비교하고 있어요", "가장 잘 맞는 곳을 고르고 있어요"];
+const LONG_STEPS = ["무슨 말인지 읽고 있어요", "구글 지도 후기를 찾아보고 있어요", "다녀온 사람들의 글을 읽고 있어요", "가게를 하나씩 비교하고 있어요", "가장 잘 맞는 곳을 고르고 있어요"];
 const DISHES = ["초밥", "국밥", "파스타", "햄버거", "떡볶이", "삼겹살", "라멘", "피자", "샐러드", "치킨"];
 
 export default function Waiting({ text }) {
@@ -18,12 +18,12 @@ export default function Waiting({ text }) {
   }, []);
   const long = needsReviews(text);
   const steps = long ? LONG_STEPS : STEPS;
-  const at = Math.min(steps.length - 1, Math.floor(sec / (long ? 4 : 2)));
+  const at = Math.min(steps.length - 1, Math.floor(sec / (long ? 3 : 2)));
   return (
     <section className="waiting" ref={box}>
       <div className="thought" aria-hidden="true"><span key={sec}><Dish category={DISHES[sec % DISHES.length]} size={64} /></span></div>
       <Bob width={130} mood="joy" />
-      <p className="now" role="status">{sec >= 14 ? "거의 다 됐어요. 조금만 기다려 주세요" : steps[at]}</p>
+      <p className="now" role="status">{sec >= (long ? 17 : 14) ? "거의 다 됐어요. 조금만 기다려 주세요" : steps[at]}</p>
       <div className="dots" aria-hidden="true">{steps.map((s, i) => <i key={s} className={i <= at ? "on" : ""} />)}</div>
     </section>
   );

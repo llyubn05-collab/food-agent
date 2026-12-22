@@ -293,12 +293,7 @@ function Agent({ place, basket, prefs, onRated }) {
         {answer && !answer.error && (
           <section className="picks">
             <div className="pickhead"><Bob width={84} mood="joy" /><h2>{answer.found ? "이런 곳은 어때요?" : answer.picks?.length ? `이 ${["", "한", "두", "세"][answer.picks.length] ?? answer.picks.length} 곳 어때요?` : "못 찾았어요"}</h2></div>
-            {answer.found && (
-              <div className="card found">
-                {answer.found.text.replace(/\*\*/g, "").split("\n").filter((line) => line.trim()).map((line, i) => <p key={i}>{line}</p>)}
-                <p className="sources"><span translate="no">Google Maps</span>{answer.found.sources.map((s) => <a key={s.uri} href={s.uri} target="_blank" rel="noreferrer">{s.title}</a>)}</p>
-              </div>
-            )}
+            {answer.found && <Found {...answer.found} />}
             {answer.found && answer.picks?.length > 0 && <h3 className="mine">바로 담을 수 있는 가게</h3>}
             <ul className="cards">{answer.picks?.map((p) => <ShopCard key={p.id} r={p} basket={basket} from="ai" reason={p.reason} onRated={onRated} />)}</ul>
             {answer.reply && <p className="meta">{answer.reply.replace(/\*\*/g, "")}</p>}
@@ -307,5 +302,21 @@ function Agent({ place, basket, prefs, onRated }) {
         )}
       </div>
     </>
+  );
+}
+
+// AI가 구글 지도 후기와 웹에서 찾은 답. 내용은 고치지 않고 가게마다 출처를 바로 아래에 붙인다 (구글 약관)
+function Found({ items, search }) {
+  return (
+    <div className="card found">
+      {items.map((x) => (
+        <div key={x.name}>
+          <h3>{x.name}</h3>
+          <p>{x.reason}</p>
+          <p className="sources">{x.sources.map((s) => <a key={s.uri} href={s.uri} target="_blank" rel="noreferrer">{s.map && <span translate="no">Google Maps</span>} {s.title}</a>)}</p>
+        </div>
+      ))}
+      {search && <iframe title="구글 검색어" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank"><style>body{margin:0}</style>${search}`} />}
+    </div>
   );
 }
