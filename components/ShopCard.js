@@ -1,6 +1,6 @@
 "use client";
 // 가게 카드 하나 (AI 추천, 근처 목록에서 같이 쓴다)
-import { useState } from "react";
+import { useRef, useState } from "react";
 import BlogPosts from "./BlogPosts";
 import Photos from "./Photos";
 import RatingForm from "./RatingForm";
@@ -11,12 +11,14 @@ import { pickShop, verdictText } from "../lib/notes";
 import { MAX_SHOPS } from "../lib/basket";
 import { labelOf } from "../lib/kinds";
 import { mapLink, naverBlog, shopName, shopQuery } from "../lib/links";
-import { useShopInfo } from "../lib/shopinfo";
+import { useShopInfo, useShopPhotos } from "../lib/shopinfo";
 
 export default function ShopCard({ r, basket, onRated, from = "list", reason, showNew, isNew }) {
   const [open, setOpen] = useState(""); // 열린 창: rate(평가) / blog(블로그)
-  const all = useShopInfo([r.id]); // 네이버에 등록된 이름, 업종, 사진
+  const all = useShopInfo([r.id]); // 네이버에 등록된 이름과 업종
   const info = all?.[r.id];
+  const card = useRef(null);
+  const photos = useShopPhotos(card, info?.ticket);
   const waiting = showNew && info === null; // 영업 신고는 했지만 네이버에는 아직 없는 가게
   const name = info?.name || r.map_name || shopName(r.name);
   const label = labelOf(r, info);
@@ -25,8 +27,8 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason, sh
   const openBlog = () => track("open_blog", { from });
 
   return (
-    <li className={`card${picked ? " picked-card" : ""}`} id={from === "ai" ? undefined : `shop-${r.id}`}>
-      <Photos name={name} label={label} shop={r} photos={all && (info?.photos ?? [])} />
+    <li ref={card} className={`card${picked ? " picked-card" : ""}`} id={from === "ai" ? undefined : `shop-${r.id}`}>
+      <Photos name={name} label={label} shop={r} photos={info?.ticket ? photos : all && []} />
       <div className="top">
         <h3>{name}</h3>
         {r.n_ratings > 0 && <span className="star"><StarIcon />{Number(r.overall).toFixed(1)}<small>{r.n_ratings}명</small></span>}
