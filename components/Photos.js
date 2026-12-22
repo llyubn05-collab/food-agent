@@ -1,38 +1,26 @@
 "use client";
-// 네이버 이미지 검색 결과를 네이버가 준 순서 그대로 보여 준다 (저장하지 않는다). 없으면 업종 그림을 보여 준다
-import { useEffect, useRef, useState } from "react";
+// 그 가게의 사진만 크게 보여 준다. 없으면 업종 그림을 보여 준다
+// 작은 미리 보기를 먼저 깔고 원본이 다 오면 덮는다. 원본이 안 열리면 미리 보기로 남는다
+import { useState } from "react";
 import { naverImage, shopQuery } from "../lib/links";
 import { Dish } from "./Icons";
 
-export default function Photos({ r, onInfo }) {
-  const box = useRef(null);
-  const [items, setItems] = useState(null);
-  const [query, setQuery] = useState(shopQuery(r)); // 사진을 찾은 검색어
-  useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_BLOG_INLINE) return setItems([]);
-    // 카드가 화면 가까이 왔을 때만 부른다 (하루 호출 한도 절약)
-    let live = true;
-    const seen = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      seen.disconnect();
-      fetch(`/api/photo?id=${r.id}`).then((x) => x.json()).then((d) => { if (live) { setItems(d.items ?? []); if (d.query) setQuery(d.query); onInfo?.(d); } }).catch(() => live && setItems([]));
-    }, { rootMargin: "300px" });
-    seen.observe(box.current);
-    return () => { live = false; seen.disconnect(); };
-  }, [r.id]);
-
-  const drop = (link) => setItems((old) => old.filter((x) => x.link !== link)); // 원본이 사라져 안 열리는 사진은 뺀다
-  if (items?.length === 0) return <div className="nophoto"><Dish category={r.category_sub || r.category} size={84} /></div>;
+export default function Photos({ name, label, photos, shop }) {
+  const [gone, setGone] = useState([]); // 미리 보기도 안 열리는 사진
+  if (!photos) return <div className="photos"><div className="strip"><span className="blank" /></div></div>;
+  const items = photos.filter((p) => !gone.includes(p.link));
+  if (!items.length) return <div className="nophoto"><Dish category={label} size={84} /></div>;
   return (
-    <div ref={box} className="photos">
+    <div className="photos">
       <div className="strip">
-        {items ? items.map((p) => (
+        {items.map((p, i) => (
           <a key={p.link} href={p.link} target="_blank" rel="noreferrer">
-            <img src={p.thumbnail} alt={`${r.name} 검색 사진`} loading="lazy" referrerPolicy="no-referrer" onError={() => drop(p.link)} />
+            <img src={p.thumbnail} alt={i ? "" : `${name} 사진`} loading="lazy" referrerPolicy="no-referrer" onError={() => setGone((old) => [...old, p.link])} />
+            <img className="full" src={p.link.replace(/^http:/, "https:")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => e.currentTarget.remove()} />
           </a>
-        )) : [1, 2, 3].map((n) => <span key={n} className="blank" />)}
+        ))}
       </div>
-      {items && <a className="credit" href={naverImage(query)} target="_blank" rel="noreferrer">네이버 이미지 검색 결과</a>}
+      <a className="credit" href={naverImage(shopQuery({ ...shop, name }))} target="_blank" rel="noreferrer">네이버 이미지 검색</a>
     </div>
   );
 }

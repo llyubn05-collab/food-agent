@@ -6,6 +6,7 @@ import { supabase } from "../../../lib/supabase";
 import { mapLink, naverBlog, shopQuery } from "../../../lib/links";
 import { Bob, Dish, FaceIcon, PenIcon, PinIcon } from "../../../components/Icons";
 import { track } from "../../../lib/track";
+import { useShopInfo } from "../../../lib/shopinfo";
 import { getUserId } from "../../../lib/user";
 
 const CHOICES = [[1, "좋아요"], [0, "괜찮아요"], [-1, "싫어요"]];
@@ -19,6 +20,8 @@ export default function Party() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  const info = useShopInfo(order); // 네이버에 등록된 이름과 업종
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("party_view", { pid: code, my_id: getUserId() });
@@ -71,7 +74,7 @@ export default function Party() {
           <Bob width={92} mood="joy" />
           <div>
             <p>{tied.length > 1 ? "지금 공동 1등" : "지금 1등"}</p>
-            <p className="big">{tied.map((s) => s.name).join(", ")}</p>
+            <p className="big">{tied.map((s) => info?.[s.id]?.name ?? s.name).join(", ")}</p>
             <p>싫어요 {best.no} · 좋아요 {best.yes}</p>
           </div>
         </section>
@@ -83,7 +86,7 @@ export default function Party() {
             <li key={s.id} className="card">
               <div className="shophead">
                 <Dish category={s.category_sub || s.category} size={56} />
-                <div><h3>{s.name}</h3><p className="meta">{s.category_sub || s.category}</p></div>
+                <div><h3>{info?.[s.id]?.name ?? s.name}</h3><p className="meta">{info?.[s.id]?.category || s.category_sub || s.category}</p></div>
               </div>
               <div className="badges">
                 {s.good_price && <span className="badge good">{s.good_price_menu} {s.good_price_won?.toLocaleString()}원</span>}

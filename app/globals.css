@@ -80,16 +80,20 @@ input[type="checkbox"] { width: 20px; min-height: 20px; accent-color: var(--ink)
 .badges { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
 .badge { padding: 4px 10px; border-radius: 12px; background: #F8F2E3; font-size: 13px; }
 .badge.good { background: var(--pale); font-weight: 700; }
-.actions { margin-top: 16px; display: flex; gap: 8px; }
-.actions .btn, .actions button:not(.icon) { flex: 1; padding: 0 10px; }
+.actions { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.actions .btn, .actions button { min-height: 48px; padding: 0 10px; border-radius: 24px; font-size: 16px; }
+.actions .add { border: 2px solid var(--ink); font-weight: 700; }
+.picked-card { outline: 3px solid var(--ink); }
 .more { display: flex; margin: 16px auto 0; }
 
 /* 사진 */
 .photos, .nophoto { margin: -18px -18px 0; }
 .strip { display: flex; gap: 3px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 28px 28px 0 0; }
-.strip a, .blank { flex: none; width: 82%; height: 210px; overflow: hidden; background: var(--pale); scroll-snap-align: start; }
+.strip a, .blank { position: relative; flex: none; width: 88%; height: 240px; overflow: hidden; background: var(--pale); scroll-snap-align: start; }
 .strip a:only-child { width: 100%; }
 .strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.strip .full { position: absolute; inset: 0; }
+.strip .blank { width: 100%; }
 .photos .credit { display: block; padding: 6px 18px 0; text-decoration: none; }
 .nophoto { height: 150px; display: grid; place-items: center; background: linear-gradient(var(--pale), #FFF8DC); border-radius: 28px 28px 0 0; }
 

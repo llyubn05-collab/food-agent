@@ -123,7 +123,7 @@ async function runTool(name, input, place, me, nearest = 20) {
     if (error) throw new Error(error.message);
     // 종류가 다른 곳과 "별로"였던 곳은 AI에게 아예 보여 주지 않는다
     // 요리 주점으로 신고된 밥집도 있어서, 또가자에 저장한 곳은 술집이어도 밥집 추천에 남긴다
-    const mine = await addMyScore(supabase, near.filter((r) => !isGhost(r) && !NOT_FOOD.test(r.name) && (!input.food || isFood(r, input.food))), me.id);
+    const mine = await addMyScore(supabase, near.filter((r) => !isGhost(r) && (!input.food || isFood(r, input.food))), me.id);
     const pool = mine.filter((r) => r.my_verdict !== -1 && (kindOf(r) === kind || (kind === "meal" && r.my_verdict === 1 && kindOf(r) === "bar")));
     // 가까운 곳에 또가자, 점수가 있는 곳, 좋아하는 음식을 더한다
     const liked = input.food ? [] : me.prefs.foods.slice(0, 2).flatMap((f) => pool.filter((r) => isFood(r, f)).slice(0, 6));
@@ -162,7 +162,6 @@ function foodFromWords(text) {
 }
 
 // 말에서 바로 알 수 있는 조건으로 가게를 찾고 점수 순으로 놓는다. 점수의 근거는 모두 우리가 가진 데이터다
-const NOT_FOOD = /사주|타로|마작|보드게임|만화|PC|피씨|키즈|스터디|홀덤|피트니스|시네마|사우나|노래/i; // 음식점으로 신고했지만 먹으러 가는 곳이 아닌 곳
 const SOUP = /국물|국밥|탕|찌개|뜨끈|해장/;
 const ALONE = /혼밥|혼자|1인/;
 const CHEAP = /가성비|저렴|싼|싸게|착한/;

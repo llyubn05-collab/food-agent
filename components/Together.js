@@ -15,7 +15,7 @@ export default function Together({ basket, onFind }) {
         <Bob width={120} mood="joy" />
         <h2>친구와 투표로 골라요</h2>
         <ol>
-          <li>가게 카드의 <b>+</b>로 2~6곳 담기</li>
+          <li>가게 카드의 <b>담기</b>를 눌러 2~6곳 담기</li>
           <li>초대 링크 보내기</li>
           <li>친구는 별명만 쓰고 투표</li>
         </ol>

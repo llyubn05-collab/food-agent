@@ -1,6 +1,6 @@
 "use client";
 // 메인 화면: 탭 네 개 (추천 / 같이 먹기 / 새 가게 / 내 기록)
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import NewShops from "../components/NewShops";
 import Popular from "../components/Popular";
@@ -18,7 +18,7 @@ import { Bob, BookIcon, FilterIcon, ForkIcon, PeopleIcon, PinIcon, SearchIcon, S
 import { useBasket } from "../lib/basket";
 import { isGhost } from "../lib/ghost";
 import { MENUS } from "../lib/menus";
-import { likeBonus } from "../lib/kinds";
+import { TYPES, likeBonus, typeOf } from "../lib/kinds";
 import { PLACES } from "../lib/places";
 import { loadPrefs, savePrefs } from "../lib/prefs";
 import { MIN_RATINGS } from "../lib/taste";
@@ -26,7 +26,7 @@ import { addMyScore } from "../lib/scores";
 import { track } from "../lib/track";
 import { getUserId } from "../lib/user";
 
-const CATEGORIES = ["전체", "한식", "일식", "중국식", "경양식", "분식", "커피숍", "호프/통닭", "기타"];
+const CATEGORIES = ["전체", ...TYPES];
 const TABS = [["find", "추천", ForkIcon], ["together", "같이 먹기", PeopleIcon], ["new", "새 가게", StoreIcon], ["report", "내 기록", BookIcon]];
 const START = { radius: 500, category: "전체", noBar: false, goodOnly: false, sortBy: "distance" };
 
@@ -95,11 +95,15 @@ function Find({ basket, place, setPlace, prefs }) {
       const rows = await addMyScore(supabase, find.kind === "name" ? data : data?.filter((r) => !isGhost(r)), getUserId());
       if (!live) return;
       if (error) setError(error.message);
-      else setRows(rows);
+      else setRows(find.kind === "near" && f.category !== "전체" ? rows.filter((r) => [f.category, "기타"].includes(typeOf(r))) : rows);
       setLoading(false);
     });
     return () => { live = false; };
   }, [place, f, find, version, prefs]);
+
+  const mapRows = useMemo(() => rows.slice(0, 100), [rows]);
+  // 종류를 골랐으면 네이버 업종으로 한 번 더 가린다 ("기타"로 신고된 곳은 네이버를 봐야 안다)
+  const keep = useCallback((r, info) => (find.kind !== "near" || f.category === "전체" || typeOf(r, info) === f.category) && !(f.noBar && typeOf(r, info) === "술집"), [find, f.category, f.noBar]);
 
   // 브라우저 위치 권한으로 현재 좌표 받기 (좌표는 DB에 저장하지 않음)
   function useMyLocation() {
@@ -154,9 +158,9 @@ function Find({ basket, place, setPlace, prefs }) {
       </form>
 
       {error && <p className="error">{error}</p>}
-      {find.kind === "near" && showMap && rows.length > 0 && <ShopMap place={place} rows={rows} onPick={(id) => setFocusId({ id })} />}
+      {find.kind === "near" && showMap && rows.length > 0 && <ShopMap place={place} rows={mapRows} onPick={(id) => setFocusId({ id })} />}
       {loading && !rows.length ? <p className="meta">찾는 중...</p> : !rows.length && !error && <p className="meta">찾은 가게가 없어요.</p>}
-      <ShopList rows={rows} basket={basket} focusId={focusId} onRated={() => setVersion(version + 1)} />
+      <ShopList rows={rows} keep={keep} basket={basket} focusId={focusId} onRated={() => setVersion(version + 1)} />
 
       {sheet && (
         <Sheet title="어디서, 무엇을?" onClose={() => setSheet(false)}>
@@ -186,7 +190,7 @@ function Find({ basket, place, setPlace, prefs }) {
             <button type="button" className={f.noBar ? "on" : ""} aria-pressed={f.noBar} onClick={() => set({ noBar: !f.noBar })}>술집 빼기</button>
             <button type="button" className={f.goodOnly ? "on" : ""} aria-pressed={f.goodOnly} onClick={() => set({ goodOnly: !f.goodOnly })}>착한가격만</button>
           </div>
-          <button type="button" className="main wide" onClick={(e) => e.target.closest("dialog").close()}>{loading ? "찾는 중..." : find.kind === "near" ? `${rows.length}곳 보기` : "닫기"}</button>
+          <button type="button" className="main wide" onClick={(e) => e.target.closest("dialog").close()}>{loading ? "찾는 중..." : find.kind === "near" ? "가게 보기" : "닫기"}</button>
         </Sheet>
       )}
     </>
@@ -199,17 +203,17 @@ async function searchNear(place, f, prefs) {
     my_lat: place.lat,
     my_lon: place.lon,
     radius_m: f.radius,
-    only_category: f.category === "전체" ? null : f.category,
+    only_category: null,
     exclude_bar: f.noBar,
     only_good_price: f.goodOnly,
-    max_rows: 100,
+    max_rows: 1000,
   };
   if (f.sortBy !== "taste") return supabase.rpc("nearby_restaurants", { ...filters, sort_by: f.sortBy });
   // 기록으로 계산한 예상 점수에 직접 고른 취향을 더하고, 1km마다 0.5점을 뺀 순서로 놓는다
-  const { data, error } = await supabase.rpc("nearby_for_me", { ...filters, max_rows: 1000, my_id: getUserId() });
+  const { data, error } = await supabase.rpc("nearby_for_me", { ...filters, my_id: getUserId() });
   const foods = prefs?.foods ?? [];
   const rows = data?.map((r) => ({ ...r, expected: Number(r.expected) + likeBonus(r, foods) }))
-    .sort((a, b) => b.expected - b.distance_m / 2000 - (a.expected - a.distance_m / 2000)).slice(0, 100);
+    .sort((a, b) => b.expected - b.distance_m / 2000 - (a.expected - a.distance_m / 2000));
   return { data: rows, error };
 }
 

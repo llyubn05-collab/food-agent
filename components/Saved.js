@@ -7,6 +7,7 @@ import Sheet from "./Sheet";
 import { Dish, FaceIcon, PinIcon, PenIcon } from "./Icons";
 import { mapLink, naverMap } from "../lib/links";
 import { VERDICTS } from "../lib/notes";
+import { useShopInfo } from "../lib/shopinfo";
 import { supabase } from "../lib/supabase";
 import { track } from "../lib/track";
 import { getUserId } from "../lib/user";
@@ -33,6 +34,8 @@ export default function Saved() {
   }
 
   const shown = rows?.filter((r) => r.verdict === only) ?? [];
+  const info = useShopInfo(shown.slice(0, 48).map((r) => r.id).filter(Boolean));
+  const nameOf = (r) => info?.[r.id]?.name ?? r.name;
   return (
     <>
       <div className="seg" role="group" aria-label="기록 종류">
@@ -49,8 +52,8 @@ export default function Saved() {
           <li key={r.note_id}>
             <Dish category={r.category_sub || r.category || ""} size={48} />
             <div>
-              <h3>{r.name}</h3>
-              <p className="meta">{r.id == null ? "직접 적은 곳" : r.category_sub || r.category}</p>
+              <h3>{nameOf(r)}</h3>
+              <p className="meta">{r.id == null ? "직접 적은 곳" : info?.[r.id]?.category || r.category_sub || r.category}</p>
               {r.memo && <p>{r.memo}</p>}
             </div>
             <a className="btn icon" aria-label={`${r.name} 지도`} title="지도" href={r.id == null ? naverMap(r.name) : mapLink(r)} target="_blank" rel="noreferrer" onClick={() => track("open_map", { from: "saved" })}><PinIcon /></a>
