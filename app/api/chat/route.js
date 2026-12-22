@@ -248,14 +248,20 @@ async function checkOnMap(list, me) {
 // 후기로만 알 수 있는 것을 물었는데 확인할 방법이 없었을 때 솔직하게 알리는 말
 const NOT_CHECKED = "물어본 조건은 아직 확인하지 못해서 가깝고 오래된 곳 위주로 골랐어요. 블로그에서 한 번 확인해 보세요.";
 
+// 걸어갈 만한 1.5km 안의 가게 모두. Supabase는 한 번에 1,000줄까지만 주므로 나눠 받는다
+async function walkable(place) {
+  const pages = await Promise.all([0, 1000, 2000].map((from) => supabase.rpc("nearby_restaurants", { my_lat: place.lat, my_lon: place.lon, radius_m: 1500, only_good_price: false, max_rows: 3000, sort_by: "distance" }).range(from, from + 999)));
+  return pages.flatMap((p) => p.data ?? []);
+}
+
 // 우리 이용자 평가로 고르기: 3명 이상이 평가했고 물어본 항목이 모두 4점 이상인 곳. 3곳이 안 되면 null (아직 평가가 부족하다)
 const ENOUGH_PEOPLE = 3, GOOD_SCORE = 4;
 async function pickByRatings(place, me, seen) {
   const topics = scoredTopics(me.text);
   if (!topics) return null;
-  const { data: near } = await supabase.rpc("nearby_restaurants", { my_lat: place.lat, my_lon: place.lon, radius_m: 1500, only_good_price: false, max_rows: 3000, sort_by: "distance" });
+  const near = await walkable(place);
   const food = foodFromWords(me.text);
-  const rated = (near ?? []).filter((r) => r.n_ratings >= ENOUGH_PEOPLE && !isGhost(r) && !seen.has(r.id) && (food ? isFood(r, food) : !me.kind || kindOf(r) === me.kind));
+  const rated = near.filter((r) => r.n_ratings >= ENOUGH_PEOPLE && !isGhost(r) && !seen.has(r.id) && (food ? isFood(r, food) : !me.kind || kindOf(r) === me.kind));
   if (rated.length < 3) return null;
   const { data: sums } = await supabase.from("rating_summary").select("restaurant_id,mood,service,taste").in("restaurant_id", rated.slice(0, 200).map((r) => r.id));
   const sumOf = new Map((sums ?? []).map((s) => [s.restaurant_id, s]));
@@ -285,12 +291,14 @@ export async function POST(req) {
   // 부족하면 구글 지도 후기를 보는 AI가 찾는다. 그것도 안 되면 아래에서 우리 데이터로 고른다
   if (needsReviews(message)) {
     const t = Date.now();
-    const picks = await pickByRatings(place, { id: myId, kind: kindFromWords(message), text: message }, new Set(Array.isArray(seen) ? seen.slice(0, 50) : []));
+    const old = Array.isArray(seen) ? seen.filter(Number.isInteger).slice(0, 50) : [];
+    const picks = await pickByRatings(place, { id: myId, kind: kindFromWords(message), text: message }, new Set(old));
     if (picks) return Response.json({ picks, reply: "", from: "ratings", left: limitError ? null : left, time: { ai: 0, total: Date.now() - t } });
-    const found = await askReviews(place, message);
+    const { data: skip } = old.length ? await supabase.from("restaurants").select("name").in("id", old) : { data: [] };
+    const found = await askReviews(place, message, skip?.map((r) => r.name));
     if (found) {
-      const { data: near } = await supabase.rpc("nearby_restaurants", { my_lat: place.lat, my_lon: place.lon, radius_m: 1500, only_good_price: false, max_rows: 3000, sort_by: "distance" });
-      const picks = await addMyScore(supabase, sameShops(found, near ?? []), myId);
+      const near = await walkable(place);
+      const picks = await addMyScore(supabase, sameShops(found, near), myId);
       return Response.json({ found, picks, left: limitError ? null : left, time: { ai: Date.now() - t, total: Date.now() - t } });
     }
   }
