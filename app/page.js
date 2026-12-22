@@ -17,6 +17,7 @@ import Trend from "../components/Trend";
 import { Bob, BookIcon, FilterIcon, ForkIcon, PeopleIcon, PinIcon, SearchIcon, StoreIcon } from "../components/Icons";
 import { useBasket } from "../lib/basket";
 import { isGhost } from "../lib/ghost";
+import { byBest } from "../lib/rank";
 import { newIds, searchNew } from "../lib/newshops";
 import { MENUS } from "../lib/menus";
 import { TYPES, likeBonus, typeOf } from "../lib/kinds";
@@ -29,7 +30,7 @@ import { getUserId } from "../lib/user";
 
 const CATEGORIES = ["전체", ...TYPES.filter((t) => t !== "기타")];
 const TABS = [["find", "추천", ForkIcon], ["together", "같이 먹기", PeopleIcon], ["report", "내 기록", BookIcon]];
-const START = { radius: 500, category: "전체", noBar: false, goodOnly: false, sortBy: "distance" };
+const START = { radius: 500, category: "전체", noBar: false, goodOnly: false, sortBy: "best" };
 
 export default function Home() {
   const [tab, setTab] = useState("find");
@@ -96,7 +97,8 @@ function Find({ basket, place, setPlace, prefs }) {
     setLoading(true);
     setError("");
     (find.kind === "near" ? searchNear(place, f, prefs) : find.kind === "new" ? searchNew(place) : searchWords(place, find)).then(async ({ data, error }) => {
-      const rows = await addMyScore(supabase, find.kind === "name" ? data : data?.filter((r) => !isGhost(r)), getUserId());
+      const scored = await addMyScore(supabase, find.kind === "name" ? data : data?.filter((r) => !isGhost(r)), getUserId());
+      const rows = find.kind === "near" && f.sortBy === "best" ? byBest(scored, prefs?.foods) : scored;
       if (!live) return;
       if (error) setError(error.message);
       else setRows(around && f.category !== "전체" ? rows.filter((r) => [f.category, "기타"].includes(typeOf(r))) : rows);
@@ -191,7 +193,7 @@ function Find({ basket, place, setPlace, prefs }) {
           </div>
           <h3>순서</h3>
           <div className="chips">
-            {[["distance", "가까운 순"], ["score", "점수 높은 순"], ["taste", "내 취향 순"]].map(([key, label]) => (
+            {[["best", "추천 순"], ["distance", "가까운 순"], ["score", "점수 높은 순"], ["taste", "내 취향 순"]].map(([key, label]) => (
               <button type="button" key={key} className={f.sortBy === key ? "on" : ""} aria-pressed={f.sortBy === key} disabled={key === "taste" && !canTaste} onClick={() => set({ sortBy: key })}>
                 {label}{key === "taste" && !canTaste && ` (기록 ${nRated}/${MIN_RATINGS})`}
               </button>
@@ -219,7 +221,7 @@ async function searchNear(place, f, prefs) {
     only_good_price: f.goodOnly,
     max_rows: 1000,
   };
-  if (f.sortBy !== "taste") return supabase.rpc("nearby_restaurants", { ...filters, sort_by: f.sortBy });
+  if (f.sortBy !== "taste") return supabase.rpc("nearby_restaurants", { ...filters, sort_by: f.sortBy === "best" ? "distance" : f.sortBy });
   // 기록으로 계산한 예상 점수에 직접 고른 취향을 더하고, 1km마다 0.5점을 뺀 순서로 놓는다
   const { data, error } = await supabase.rpc("nearby_for_me", { ...filters, my_id: getUserId() });
   const foods = prefs?.foods ?? [];
