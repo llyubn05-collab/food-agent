@@ -69,7 +69,7 @@ const SYSTEM = `너는 서울대생을 위한 관악구 "오늘 뭐 먹지" 추�
 - rating은 이용자 모두의 평균 점수(n은 평가 수), my_score는 지금 묻는 사람이 준 점수야. 둘을 섞어 말하지 마. my_score가 높은 가게가 조건에 맞으면 우선 고려하고, n이 적으면 평가가 적다고 말해.
 - 밥 이야기면 kind=meal, 카페 이야기면 kind=cafe로만 찾아. 밥을 찾는 사람에게 카페를, 카페를 찾는 사람에게 밥집을 추천하지 마.
 - my_verdict가 "또가자"면 이 사람이 다시 가고 싶어 한 곳이야. 조건에 맞으면 한 곳까지만 넣고 나머지는 새로운 곳으로 채워. 이유에는 "또가자에 저장한 곳이에요"라고 말해. "쏘쏘"는 다른 곳이 있으면 피해.
-- [좋아하는 음식]은 앞에 있을수록 더 좋아하는 거야. 사용자가 말한 것(국물, 매운 것, 가격 등)이 항상 먼저야. 조건에 똑같이 맞을 때 이 음식을 먼저 골라. 이유는 사용자가 말한 것에 맞춰 써. [중요한 점]은 rating에 그 점수가 있을 때만 이유로 써. 점수가 없으면 분위기나 서비스가 좋다고 말하지 마.
+- [중요한 점]은 rating에 그 점수가 있을 때만 이유로 써. 점수가 없으면 분위기나 서비스가 좋다고 말하지 마.
 - [내 취향]이 있으면 조건이 비슷할 때만 참고하고, 이유로 쓸 때는 "평점이 높았던 업종"이라고 말해. 사용자가 말한 조건과 다르면 무시해.`;
 
 // AI의 답을 가게별 이유와 나머지 말로 나눈다. 형식: **가게이름** [#123] 이유
@@ -215,10 +215,13 @@ async function findFirst(place, me, seen) {
     return n;
   };
   const sorted = found.map((x) => ({ x, n: score(x) })).sort((p, q) => q.n - p.n).map((p) => p.x);
-  // 같은 업종만 몰리지 않게 업종마다 4곳까지. 먹고 싶은 음식을 말했으면 그대로 둔다
+  // 같은 업종만 몰리지 않게 업종마다 2곳까지. 먹고 싶은 음식을 말했으면 그대로 둔다
   const count = {};
-  const mixed = input.food || SOUP.test(me.text) ? sorted : sorted.filter((x) => (count[x.category] = (count[x.category] ?? 0) + 1) <= 4);
-  return checkOnMap(mixed.slice(0, 12), me);
+  const mixed = input.food || SOUP.test(me.text) ? sorted : sorted.filter((x) => (count[x.category] = (count[x.category] ?? 0) + 1) <= 2);
+  // 금액을 말했으면 그 금액 안이라고 확인되는 곳만. 3곳이 안 되면 나머지로 채운다
+  const cheap = max ? sorted.filter(({ card: r }) => (r.good_price && r.good_price_won <= max) || (r.price_per_person && r.price_per_person <= max)) : [];
+  const list = await checkOnMap((cheap.length >= 5 ? cheap : mixed).slice(0, 12), me);
+  return list.slice(0, 6); // 점수가 높은 6곳만 AI에게 보인다. 많이 보여 주면 점수와 상관없이 취향 음식만 고른다
 }
 
 // 네이버지도에 없는 가게(문을 닫았거나 신고만 된 곳)를 뺀다. 네이버가 답하지 않으면 그대로 둔다
@@ -261,8 +264,8 @@ export async function POST(req) {
   ]);
   const taste = tasteText(mine.data);
   const me = { id: myId, prefs: cleanPrefs(prefs), kind: kindFromWords(message), text: message };
-  const specific = foodFromWords(message) || SOUP.test(message); // 먹고 싶은 것을 말했으면 평소 취향은 AI에 보내지 않는다
-  const likes = [!specific && me.prefs.foods.length && `[좋아하는 음식: ${me.prefs.foods.join(", ")}]`, me.prefs.matters.length && `[중요한 점: ${me.prefs.matters.join(", ")}]`].filter(Boolean).join(" ");
+  // 좋아하는 음식은 후보 점수에 이미 들어 있어서 AI에는 보내지 않는다 (보내면 그것만 고른다)
+  const likes = me.prefs.matters.length ? `[중요한 점: ${me.prefs.matters.join(", ")}]` : "";
   const messages = [
     { role: "system", content: SYSTEM },
     { role: "user", content: `[기준 위치: ${place.name}] [지금: ${contextText(ctx)}]${likes ? ` ${likes}` : ""}${taste ? ` [내 취향: ${taste}]` : ""}\n${message}` },
