@@ -14,6 +14,7 @@ export async function GET(req, { params }) {
     try {
       const hit = await matchShop(shop, seen);
       if (hit) { word = hit.word; found = "yes"; }
+      else word = shop.road_address?.match(/관악구 \S+ [\d-]+/)?.[0] ?? word; // 네이버에 없는 가게는 주소로 위치를 보여 준다
     } catch { found = "error"; }
   }
   if (req.nextUrl?.searchParams.has("why")) return Response.json({ name: shop.name, road: shop.road_address, found, word, seen });

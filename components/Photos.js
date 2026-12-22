@@ -1,5 +1,5 @@
 "use client";
-// 사장님이 네이버에 올린 사진만 크게 보여 준다. 없으면 업종 그림을 보여 준다
+// 사장님이 네이버에 올린 사진이나 블로그 사진을 크게 보여 준다. 없으면 업종 그림을 보여 준다
 // 작은 미리 보기를 먼저 깔고 원본이 다 오면 덮는다. 원본이 안 열리면 미리 보기로 남는다
 import { useState } from "react";
 import { naverImage, shopQuery } from "../lib/links";
@@ -24,7 +24,7 @@ export default function Photos({ name, label, photos, shop }) {
           </a>
         ))}
       </div>
-      <a className="credit" href={naverImage(shopQuery({ ...shop, name }))} target="_blank" rel="noreferrer">네이버 이미지 검색</a>
+      <a className="credit" href={naverImage(shopQuery({ ...shop, name }))} target="_blank" rel="noreferrer">{items[0].review ? "네이버 블로그 사진 · 이미지 검색" : "네이버 이미지 검색"}</a>
     </div>
   );
 }

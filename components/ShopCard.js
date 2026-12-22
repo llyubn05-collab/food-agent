@@ -13,10 +13,11 @@ import { labelOf } from "../lib/kinds";
 import { mapLink, naverBlog, shopName, shopQuery } from "../lib/links";
 import { useShopInfo } from "../lib/shopinfo";
 
-export default function ShopCard({ r, basket, onRated, from = "list", reason }) {
+export default function ShopCard({ r, basket, onRated, from = "list", reason, showNew }) {
   const [open, setOpen] = useState(""); // 열린 창: rate(평가) / blog(블로그)
   const all = useShopInfo([r.id]); // 네이버에 등록된 이름, 업종, 사진
   const info = all?.[r.id];
+  const waiting = showNew && info === null; // 영업 신고는 했지만 네이버에는 아직 없는 가게
   const name = info?.name || r.map_name || shopName(r.name);
   const label = labelOf(r, info);
   const picked = basket?.has(r.id);
@@ -31,6 +32,12 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason }) 
         {r.n_ratings > 0 && <span className="star"><StarIcon />{r.overall}</span>}
       </div>
       <p className="meta">{label}{r.distance_m != null && ` · ${r.distance_m}m`}{r.years_open >= 5 && ` · ${Math.floor(r.years_open)}년째`}</p>
+      {waiting && (
+        <>
+          <div className="badges"><span className="badge">아직 네이버에 등록되지 않음</span></div>
+          <p className="meta">{r.road_address?.replace("서울특별시 ", "")} · {r.opened_on?.slice(5).replace("-", "/")} 영업 신고</p>
+        </>
+      )}
       {reason && <p className="reason">{reason}</p>}
       {r.my_memo && <p className="reason meta">{r.my_memo}</p>}
       {(r.good_price || r.is_bar || r.my_verdict != null || r.my_score != null) && (
