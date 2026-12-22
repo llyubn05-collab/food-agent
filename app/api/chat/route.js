@@ -3,7 +3,7 @@
 import OpenAI from "openai";
 import { supabase } from "../../../lib/supabase";
 import { shopQuery } from "../../../lib/links";
-import { addExtra, serviceText } from "../../../lib/service";
+import { addMyScore } from "../../../lib/scores";
 import { tasteText } from "../../../lib/taste";
 import { contextText, getContext } from "../../../lib/context";
 
@@ -39,7 +39,7 @@ const toolDefs = [
   },
   {
     name: "get_restaurant_detail",
-    description: "식당 하나의 특징 카드 정보(주소, 전화, 착한가격 메뉴, 영업 연수, 배달·포장 확인 결과, 평점)를 가져온다.",
+    description: "식당 하나의 특징 카드 정보(주소, 전화, 착한가격 메뉴, 영업 연수, 평점)를 가져온다.",
     parameters: {
       type: "object",
       properties: { id: { type: "integer", description: "search_restaurants 결과의 id" } },
@@ -58,15 +58,12 @@ const SYSTEM = `너는 서울대생을 위한 관악구 "오늘 뭐 먹지" 추�
 - 가격 조건이 있으면 good_price나 price_per_person으로 확인되는 곳을 먼저 추천해. 확인할 수 없는 곳을 넣을 때는 "가격 정보 없음"이라고 꼭 써.
 - "가성비", "메뉴가 다양", "분위기가 좋다", "혼밥하기 좋다"처럼 도구 결과에 근거가 없는 말은 쓰지 마.
 - 지금 시간과 날씨는 업종과 거리를 고를 때 참고해. 사용자가 말한 조건이 항상 먼저야. 예: 비나 눈이 오거나 추우면 가까운 곳부터, 아침이나 야식 시간이면 술집·카페 여부를 확인.
-- 영업시간은 데이터에 없어. 이른 아침이나 밤 9시 이후에는 확인이 필요하다고 한 번만 짧게 알려 줘.
-- delivery와 takeout은 이용자가 확인해 준 배달·포장 정보야. 값이 없으면 "미확인"이라는 뜻이지 안 된다는 뜻이 아니야. 배달이나 포장을 원하면 "가능"으로 확인된 곳을 먼저 추천하고, 미확인인 곳을 넣을 때는 "배달 미확인"이라고 꼭 써.
-- 배달이면 거리가 덜 중요하니 반경을 1500m까지 넓혀도 돼. 가서 먹기면 가까운 곳을 우선해.
+- 영업시간과 배달·포장 여부는 데이터에 없어. 이른 아침이나 밤 9시 이후이거나, 사용자가 배달·포장을 말했을 때만 확인이 필요하다고 한 번 짧게 알려 줘.
 - rating은 이용자 모두의 평균 점수(n은 평가 수), my_score는 지금 묻는 사람이 준 점수야. 둘을 섞어 말하지 마. my_score가 높은 가게가 조건에 맞으면 우선 고려하고, n이 적으면 평가가 적다고 말해.
 - [내 취향]이 있으면 조건이 비슷할 때만 참고하고, 이유로 쓸 때는 "평점이 높았던 업종"이라고 말해. 사용자가 말한 조건과 다르면 무시해.`;
 
 // 도구를 실제로 실행하는 부분: Supabase의 SQL 함수를 부른다
-async function runTool(name, input, place, mode, myId) {
-  const service = (r) => ({ delivery: serviceText("배달", r.delivery)?.text ?? null, takeout: serviceText("포장", r.takeout)?.text ?? null });
+async function runTool(name, input, place, myId) {
   if (name === "search_restaurants") {
     const params = {
       my_lat: place.lat,
@@ -79,26 +76,20 @@ async function runTool(name, input, place, mode, myId) {
       sort_by: input.sort_by ?? "distance",
     };
     // 가까운 30곳만 보면 조금 멀리 있는 "내가 평가한 가게"가 빠지므로, 점수 순 10곳도 같이 찾아 합친다
-    // 배달을 원하면 배달이 확인된 가게도 따로 찾아 합친다
-    const [near, rated, delivered] = await Promise.all([
+    const [near, rated] = await Promise.all([
       supabase.rpc("nearby_restaurants", params),
       supabase.rpc("nearby_restaurants", { ...params, max_rows: 10, sort_by: "score" }),
-      mode === "delivery"
-        ? supabase.rpc("service_shop_ids", { what: "delivery" }).then(({ data }) =>
-            data?.length ? supabase.rpc("nearby_restaurants", { ...params, max_rows: 10000 }).in("id", data).limit(20) : { data: [] })
-        : { data: [] },
     ]);
     if (near.error) throw new Error(near.error.message);
     const merged = new Map(near.data.map((r) => [r.id, r]));
     (rated.data ?? []).filter((r) => r.n_ratings).forEach((r) => merged.set(r.id, r));
-    (delivered.data ?? []).forEach((r) => merged.set(r.id, r));
-    const data = await addExtra(supabase, [...merged.values()], myId);
+    const data = await addMyScore(supabase, [...merged.values()], myId);
     // 모델에게는 필요한 열만 짧게 보낸다 (토큰 = 비용 절약)
     return data.map((r) => ({
       id: r.id, name: r.name, lat: r.lat, lon: r.lon, q: shopQuery(r), category: r.category_sub || r.category, distance_m: r.distance_m,
       good_price: r.good_price ? `${r.good_price_menu} ${r.good_price_won}원` : null,
       years: r.years_open, is_bar: r.is_bar,
-      ...service(r), my_score: r.my_score ?? null,
+      my_score: r.my_score ?? null,
       rating: r.n_ratings ? { n: r.n_ratings, overall: r.overall, taste: r.taste, visual: r.visual, mood: r.mood, price: r.price, price_per_person: r.price_per_person } : null,
     }));
   }
@@ -110,14 +101,14 @@ async function runTool(name, input, place, mode, myId) {
       .single();
     if (error) throw new Error(error.message);
     const { data: s } = await supabase.from("rating_summary").select("*").eq("restaurant_id", input.id).maybeSingle();
-    const [shop] = await addExtra(supabase, [data], myId);
-    return { ...data, ...service(shop), my_score: shop.my_score ?? null, q: shopQuery(data), rating: s ?? null };
+    const [shop] = await addMyScore(supabase, [data], myId);
+    return { ...data, my_score: shop.my_score ?? null, q: shopQuery(data), rating: s ?? null };
   }
   throw new Error(`알 수 없는 도구: ${name}`);
 }
 
 export async function POST(req) {
-  const { message, place, mode, myId } = await req.json();
+  const { message, place, myId } = await req.json();
   if (!message || !place?.lat) return Response.json({ error: "message와 place가 필요해요" }, { status: 400 });
 
   if (!process.env.GEMINI_API_KEY) {
@@ -138,7 +129,7 @@ export async function POST(req) {
   const taste = tasteText(mine.data);
   const messages = [
     { role: "system", content: SYSTEM },
-    { role: "user", content: `[기준 위치: ${place.name}] [지금: ${contextText(ctx)}] [먹는 방식: ${mode === "delivery" ? "배달" : "가서 먹기"}]${taste ? ` [내 취향: ${taste}]` : ""}\n${message}` },
+    { role: "user", content: `[기준 위치: ${place.name}] [지금: ${contextText(ctx)}]${taste ? ` [내 취향: ${taste}]` : ""}\n${message}` },
   ];
   const names = new Map(); // 도구 결과에 나온 식당 id → 이름 (답에 나온 곳을 화면에 버튼으로 보여 주기용)
 
@@ -176,7 +167,7 @@ export async function POST(req) {
         try {
           const input = JSON.parse(call.function.arguments || "{}");
           const tDb = Date.now();
-          const out = await runTool(call.function.name, input, place, mode, myId);
+          const out = await runTool(call.function.name, input, place, myId);
           time.db += Date.now() - tDb;
           (Array.isArray(out) ? out : [out]).forEach((r) => names.set(r.id, { name: r.name, q: r.q, lat: r.lat, lon: r.lon }));
           content = JSON.stringify(out, (key, value) => (["q", "lat", "lon"].includes(key) ? undefined : value)); // 검색어와 좌표는 화면용이라 AI에는 안 보낸다

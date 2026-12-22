@@ -6,7 +6,6 @@ import Taste from "./Taste";
 import { getUserId, setUserId, todayKST } from "../lib/user";
 
 const won = (n) => `${Number(n ?? 0).toLocaleString()}원`;
-const MODES = { dine_in: "매장", takeout: "포장", delivery: "배달" };
 const shift = (month, n) => {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
@@ -85,7 +84,6 @@ export default function Report() {
               <span>{won(c.won)} · {c.meals}끼</span>
             </div>
           ))}
-          <p className="meta">{data.by_mode.map((m) => `${MODES[m.mode]} ${m.meals}끼 ${won(m.won)}`).join(" · ")}</p>
 
           <h2>먹은 기록</h2>
           <ul className="log">

@@ -2,7 +2,7 @@
 // 새로 생긴 가게: 최근 한 달 안에 영업 신고를 한 가게를 최근 순으로 보여 준다
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { addExtra } from "../lib/service";
+import { addMyScore } from "../lib/scores";
 import { getUserId } from "../lib/user";
 import ShopCard from "./ShopCard";
 
@@ -24,7 +24,7 @@ export default function NewShops({ basket }) {
       .limit(200);
     if (noBar) q = q.eq("is_bar", false);
     q.then(async ({ data, error }) => {
-      const rows = await addExtra(supabase, data, getUserId());
+      const rows = await addMyScore(supabase, data, getUserId());
       if (!live) return;
       setError(error?.message ?? "");
       setRows(rows);
