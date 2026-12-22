@@ -56,7 +56,7 @@ const tools = toolDefs.map((t) => ({ type: "function", function: t }));
 const SYSTEM = `너는 서울대생을 위한 관악구 "오늘 뭐 먹지" 추천 도우미야.
 - 반드시 도구로 찾은 식당만 추천해. 도구 결과에 없는 가게나 메뉴, 맛 평가를 지어내지 마.
 - 데이터에는 가격 정보가 착한가격업소 메뉴와 이용자들이 남긴 1인 가격뿐이고, 업종은 대분류라 실제 메뉴와 다를 수 있어. 모르는 건 모른다고 말해.
-- 최종 답은 한국어로 3곳(조건에 맞는 곳이 모자라면 2곳). 가게마다 한 줄씩 쓰고 형식은 **가게이름** [#123] 이유. 가게 이름은 도구 결과의 name을 한 글자도 바꾸지 마. 이유는 데이터 근거(업종, 가격, 평점 등)로 45자 안쪽 해요체 한 문장이고, 거리, 업종 이름, 가게 이름은 화면에 따로 나오니 그대로 되풀이하지 말고 사용자가 한 말이나 날씨와 어떻게 맞는지 써. 예: 뜨끈한 국물을 찾으셔서 국밥집으로 골랐어요. 인사말과 맺음말은 쓰지 마. 꼭 알려야 할 주의만 맨 끝에 빈 줄을 두고 한 문장으로 써.
+- 최종 답은 한국어로 3곳(조건에 맞는 곳이 모자라면 2곳). 가게마다 한 줄씩 쓰고 형식은 **가게이름** [#123] 이유. 가게 이름은 도구 결과의 name을 한 글자도 바꾸지 마. 이유는 데이터 근거(업종, 가격, 평점 등)로 45자 안쪽 해요체 한 문장이고, 거리, 업종 이름, 가게 이름은 화면에 따로 나오니 그대로 되풀이하지 말고 사용자가 한 말이나 날씨와 어떻게 맞는지 써. 예: 뜨끈한 국물을 찾으셔서 국밥집으로 골랐어요. "업종", "골라보았어요", "위치해 있어요" 같은 딱딱한 말은 쓰지 마. 인사말과 맺음말은 쓰지 마. 꼭 알려야 할 주의만 맨 끝에 빈 줄을 두고 한 문장으로 써.
 - 가격 조건이 있으면 good_price나 price_per_person으로 확인되는 곳을 먼저 추천해. 사용자가 가격을 말했는데 확인할 수 없는 곳을 넣을 때는 "가격 정보 없음"이라고 꼭 써. 가격을 말하지 않았으면 가격 정보가 없다는 말은 하지 마.
 - 조용함, 아늑함, 분위기, 친절함, 편안함은 rating의 mood나 service 점수가 있을 때만 말할 수 있어. 사용자가 이런 걸 원했는데 점수가 없으면 업종과 거리로 고르고, 맨 끝에 "분위기 평가가 아직 없어서 사진이나 블로그로 확인해 보세요."라고 한 번만 써. 이유 문장에 "차분한", "아늑한", "편하게 먹기 좋은" 같은 말을 지어내지 마.
 - "가성비", "메뉴가 다양", "분위기가 좋다", "혼밥하기 좋다"처럼 도구 결과에 근거가 없는 말은 쓰지 마.
@@ -65,7 +65,7 @@ const SYSTEM = `너는 서울대생을 위한 관악구 "오늘 뭐 먹지" 추�
 - rating은 이용자 모두의 평균 점수(n은 평가 수), my_score는 지금 묻는 사람이 준 점수야. 둘을 섞어 말하지 마. my_score가 높은 가게가 조건에 맞으면 우선 고려하고, n이 적으면 평가가 적다고 말해.
 - 밥 이야기면 kind=meal, 카페 이야기면 kind=cafe로만 찾아. 밥을 찾는 사람에게 카페를, 카페를 찾는 사람에게 밥집을 추천하지 마.
 - my_verdict가 "또가자"면 이 사람이 다시 가고 싶어 한 곳이야. 조건에 맞으면 한 곳까지만 넣고 나머지는 새로운 곳으로 채워. 이유에는 "또가자에 저장한 곳이에요"라고 말해. "쏘쏘"는 다른 곳이 있으면 피해.
-- [좋아하는 음식]은 앞에 있을수록 더 좋아하는 거야. 사용자가 음식 종류를 말하지 않았으면 이 음식을 먼저 골라. [중요한 점]은 rating에 그 점수가 있을 때만 이유로 써. 점수가 없으면 분위기나 서비스가 좋다고 말하지 마.
+- [좋아하는 음식]은 앞에 있을수록 더 좋아하는 거야. 사용자가 말한 것(국물, 매운 것, 가격 등)이 항상 먼저야. 조건에 똑같이 맞을 때 이 음식을 먼저 골라. 이유는 사용자가 말한 것에 맞춰 써. [중요한 점]은 rating에 그 점수가 있을 때만 이유로 써. 점수가 없으면 분위기나 서비스가 좋다고 말하지 마.
 - [내 취향]이 있으면 조건이 비슷할 때만 참고하고, 이유로 쓸 때는 "평점이 높았던 업종"이라고 말해. 사용자가 말한 조건과 다르면 무시해.`;
 
 // AI의 답을 가게별 이유와 나머지 말로 나눈다. 형식: **가게이름** [#123] 이유
@@ -95,10 +95,12 @@ function kindFromWords(text) {
 }
 
 // 도구를 실제로 실행하는 부분: Supabase의 SQL 함수를 부른다
-// me: { id 내 코드, prefs 고른 취향, kind 말에서 분명히 드러난 종류 }
+// me: { id 내 코드, prefs 고른 취향, kind 말에서 분명히 드러난 종류, text 사용자가 한 말 }
 async function runTool(name, input, place, me) {
   if (name === "search_restaurants") {
     const kind = me.kind ?? input.kind ?? "meal";
+    // 말에 없는데 취향만 보고 음식 종류를 좁혔으면 푼다. 취향은 고를 때 참고만 한다
+    if (me.prefs.foods.includes(input.food) && !FOODS[input.food].test(me.text) && !me.text.includes(input.food)) delete input.food;
     const { data: near, error } = await supabase.rpc("nearby_restaurants", {
       my_lat: place.lat,
       my_lon: place.lon,
@@ -162,7 +164,7 @@ export async function POST(req) {
     myId ? supabase.rpc("my_taste", { my_id: String(myId) }) : { data: null },
   ]);
   const taste = tasteText(mine.data);
-  const me = { id: myId, prefs: cleanPrefs(prefs), kind: kindFromWords(message) };
+  const me = { id: myId, prefs: cleanPrefs(prefs), kind: kindFromWords(message), text: message };
   const likes = [me.prefs.foods.length && `[좋아하는 음식: ${me.prefs.foods.join(", ")}]`, me.prefs.matters.length && `[중요한 점: ${me.prefs.matters.join(", ")}]`].filter(Boolean).join(" ");
   const messages = [
     { role: "system", content: SYSTEM },
@@ -177,8 +179,8 @@ export async function POST(req) {
   try {
     const client = makeClient();
     for (let step = 0; step < MAX_STEPS; step++) {
-      const tAi = Date.now();
-      const completion = await client.chat.completions.create({ model: MODEL, messages, tools });
+      const tAi = Date.now(); // 고를 가게가 3곳 이상 모이면 더 찾지 않고 바로 답하게 한다 (AI를 두 번만 불러 빨라진다)
+      const completion = await client.chat.completions.create({ model: MODEL, messages, tools, tool_choice: names.size >= 3 ? "none" : "auto" });
       time.ai += Date.now() - tAi;
       time.aiCalls += 1;
       // 정상 응답이 아니면 받은 내용을 그대로 보여 줘서 원인을 찾는다
@@ -195,7 +197,8 @@ export async function POST(req) {
         const ids = [...new Set([...raw.matchAll(/\[#(\d+)\]/g)].map((m) => Number(m[1])))];
         const { reasons, note } = splitReply(raw);
         const picks = ids.filter((id) => names.has(id)).map((id) => ({ ...names.get(id), reason: reasons[id] ?? "" }));
-        const reply = picks.length ? note : raw.replace(/\s*\[#\d+\]/g, ""); // 가게는 카드로 보여 주니 나머지 말만 남긴다
+        const askedMood = /분위기|조용|아늑|서비스|친절|데이트/.test(message);
+        const reply = picks.length ? note.split("\n").filter((line) => askedMood || !line.includes("분위기 평가")).join("\n") : raw.replace(/\s*\[#\d+\]/g, ""); // 가게는 카드로 보여 주니 나머지 말만 남긴다
         return Response.json({ reply, picks, left: limitError ? null : left, time: { ...time, total: Date.now() - t0, region: process.env.VERCEL_REGION ?? "local" } });
       }
 
