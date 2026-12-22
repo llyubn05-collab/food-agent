@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { naverImage, shopQuery } from "../lib/links";
 import { Dish } from "./Icons";
 
-export default function Photos({ r }) {
+export default function Photos({ r, onInfo }) {
   const box = useRef(null);
   const [items, setItems] = useState(null);
+  const [query, setQuery] = useState(shopQuery(r)); // 사진을 찾은 검색어
   useEffect(() => {
     if (!process.env.NEXT_PUBLIC_BLOG_INLINE) return setItems([]);
     // 카드가 화면 가까이 왔을 때만 부른다 (하루 호출 한도 절약)
@@ -14,7 +15,7 @@ export default function Photos({ r }) {
     const seen = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       seen.disconnect();
-      fetch(`/api/photo?id=${r.id}`).then((x) => x.json()).then((d) => live && setItems(d.items ?? [])).catch(() => live && setItems([]));
+      fetch(`/api/photo?id=${r.id}`).then((x) => x.json()).then((d) => { if (live) { setItems(d.items ?? []); if (d.query) setQuery(d.query); onInfo?.(d); } }).catch(() => live && setItems([]));
     }, { rootMargin: "300px" });
     seen.observe(box.current);
     return () => { live = false; seen.disconnect(); };
@@ -31,7 +32,7 @@ export default function Photos({ r }) {
           </a>
         )) : [1, 2, 3].map((n) => <span key={n} className="blank" />)}
       </div>
-      {items && <a className="credit" href={naverImage(shopQuery(r))} target="_blank" rel="noreferrer">네이버 이미지 검색 결과</a>}
+      {items && <a className="credit" href={naverImage(query)} target="_blank" rel="noreferrer">네이버 이미지 검색 결과</a>}
     </div>
   );
 }

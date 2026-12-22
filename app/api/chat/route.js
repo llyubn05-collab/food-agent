@@ -4,6 +4,9 @@ import OpenAI from "openai";
 import { supabase } from "../../../lib/supabase";
 import { verdictText } from "../../../lib/notes";
 import { addMyScore } from "../../../lib/scores";
+import { isChain } from "../../../lib/chains";
+import { isGhost } from "../../../lib/ghost";
+import { hasNaver, matchShop } from "../../../lib/naver";
 import { FOODS, cleanPrefs, isFood, kindOf } from "../../../lib/kinds";
 import { tasteText } from "../../../lib/taste";
 import { contextText, getContext } from "../../../lib/context";
@@ -57,7 +60,7 @@ const tools = toolDefs.map((t) => ({ type: "function", function: t }));
 const SYSTEM = `너는 서울대생을 위한 관악구 "오늘 뭐 먹지" 추천 도우미야.
 - 반드시 미리 찾은 가게나 도구로 찾은 식당만 추천해. 도구 결과에 없는 가게나 메뉴, 맛 평가를 지어내지 마.
 - 데이터에는 가격 정보가 착한가격업소 메뉴와 이용자들이 남긴 1인 가격뿐이고, 업종은 대분류라 실제 메뉴와 다를 수 있어. 모르는 건 모른다고 말해.
-- 최종 답은 한국어로 3곳(조건에 맞는 곳이 모자라면 2곳). 가게마다 한 줄씩 쓰고 형식은 **가게이름** [#123] 이유. 가게 이름은 도구 결과의 name을 한 글자도 바꾸지 마. 이유는 데이터 근거(업종, 가격, 평점 등)로 45자 안쪽 해요체 한 문장이고, 거리, 업종 이름, 가게 이름은 화면에 따로 나오니 그대로 되풀이하지 말고 사용자가 한 말이나 날씨와 어떻게 맞는지 써. 예: 뜨끈한 국물을 찾으셔서 국밥집으로 골랐어요. "업종", "골라보았어요", "위치해 있어요" 같은 딱딱한 말은 쓰지 마. 인사말과 맺음말은 쓰지 마. 꼭 알려야 할 주의만 맨 끝에 빈 줄을 두고 한 문장으로 써.
+- 최종 답은 한국어로 3곳(조건에 맞는 곳이 모자라면 2곳). 가게마다 한 줄씩 쓰고 형식은 **가게이름** [#123] 이유. 가게 이름은 도구 결과의 name을 한 글자도 바꾸지 마. 이유는 그 가게의 facts에 있는 내용만 써서 사용자가 한 말과 이어지게 45자 안쪽 해요체 한 문장으로 써. facts가 비어 있으면 이유를 쓰지 말고 **가게이름** [#123]만 써. 점수나 정보가 없다는 말을 이유로 쓰지 마. 거리와 가게 이름은 화면에 따로 나오니 되풀이하지 마. 예: 혼자 먹기 좋은 국밥이고 7,000원이라 부담이 적어요. "업종", "골라보았어요", "위치해 있어요" 같은 딱딱한 말은 쓰지 마. 인사말과 맺음말은 쓰지 마. 꼭 알려야 할 주의만 맨 끝에 빈 줄을 두고 한 문장으로 써.
 - 가격 조건이 있으면 good_price나 price_per_person으로 확인되는 곳을 먼저 추천해. 사용자가 가격을 말했는데 확인할 수 없는 곳을 넣을 때는 "가격 정보 없음"이라고 꼭 써. 가격을 말하지 않았으면 가격 정보가 없다는 말은 하지 마.
 - 조용함, 아늑함, 분위기, 친절함, 편안함은 rating의 mood나 service 점수가 있을 때만 말할 수 있어. 사용자가 이런 걸 원했는데 점수가 없으면 업종과 거리로 고르고, 맨 끝에 "분위기 평가가 아직 없어서 사진이나 블로그로 확인해 보세요."라고 한 번만 써. 이유 문장에 "차분한", "아늑한", "편하게 먹기 좋은" 같은 말을 지어내지 마.
 - "가성비", "메뉴가 다양", "분위기가 좋다", "혼밥하기 좋다"처럼 도구 결과에 근거가 없는 말은 쓰지 마.
@@ -85,6 +88,13 @@ function splitReply(raw) {
   return { reasons, note: note.join("\n") };
 }
 
+// 뜻 없는 이유("평가 점수를 찾을 수 없는 곳이에요", "오랜 영업 연수를 기록하고 있어요")나 근거 없는 말은 버리고 확인된 사실로 바꾼다
+const EMPTY = /연수|기록하고|점수를 찾|평가가 없|점수가 없|정보가? 없|정보는 없|확인할 수 없|확인이 어|데이터|업종|위치해|골라보|취향에 맞춰|선호하시|아늑|차분|조용|친절|편안|분위기|맛있|다양한|날씨|간식/;
+function cleanReason(reason, shop, text) {
+  const known = facts(shop, text);
+  return !reason || EMPTY.test(reason) ? known.slice(0, 2).join(" ") : reason;
+}
+
 // 말에 종류가 분명히 드러나면 AI의 판단보다 먼저 쓴다. 두 가지가 섞였거나 없으면 AI가 정한다
 function kindFromWords(text) {
   const t = text.replace(/술\s*(말고|없이|빼고|안)/g, "");
@@ -97,7 +107,7 @@ function kindFromWords(text) {
 
 // 도구를 실제로 실행하는 부분: Supabase의 SQL 함수를 부른다
 // me: { id 내 코드, prefs 고른 취향, kind 말에서 분명히 드러난 종류, text 사용자가 한 말 }
-async function runTool(name, input, place, me) {
+async function runTool(name, input, place, me, nearest = 20) {
   if (name === "search_restaurants") {
     const kind = me.kind ?? input.kind ?? "meal";
     // 말에 없는데 취향만 보고 음식 종류를 좁혔으면 푼다. 취향은 고를 때 참고만 한다
@@ -113,12 +123,12 @@ async function runTool(name, input, place, me) {
     if (error) throw new Error(error.message);
     // 종류가 다른 곳과 "별로"였던 곳은 AI에게 아예 보여 주지 않는다
     // 요리 주점으로 신고된 밥집도 있어서, 또가자에 저장한 곳은 술집이어도 밥집 추천에 남긴다
-    const mine = await addMyScore(supabase, near.filter((r) => !input.food || isFood(r, input.food)), me.id);
+    const mine = await addMyScore(supabase, near.filter((r) => !isGhost(r) && (!input.food || isFood(r, input.food))), me.id);
     const pool = mine.filter((r) => r.my_verdict !== -1 && (kindOf(r) === kind || (kind === "meal" && r.my_verdict === 1 && kindOf(r) === "bar")));
-    // 가까운 20곳에 또가자, 점수가 있는 곳, 좋아하는 음식을 더한다
+    // 가까운 곳에 또가자, 점수가 있는 곳, 좋아하는 음식을 더한다
     const liked = input.food ? [] : me.prefs.foods.slice(0, 2).flatMap((f) => pool.filter((r) => isFood(r, f)).slice(0, 6));
     const data = [...new Map([
-      ...pool.slice(0, 20), ...pool.filter((r) => r.my_verdict === 1).slice(0, 5), ...pool.filter((r) => r.n_ratings).slice(0, 8), ...liked,
+      ...pool.slice(0, nearest), ...pool.filter((r) => r.good_price).slice(0, 8), ...pool.filter((r) => r.my_verdict === 1).slice(0, 5), ...pool.filter((r) => r.n_ratings).slice(0, 8), ...liked,
     ].map((r) => [r.id, r])).values()];
     const { data: service } = await supabase.from("rating_summary").select("restaurant_id,service").in("restaurant_id", data.filter((r) => r.n_ratings).map((r) => r.id));
     const serviceOf = new Map((service ?? []).map((x) => [x.restaurant_id, x.service]));
@@ -126,7 +136,7 @@ async function runTool(name, input, place, me) {
     return data.map((r) => ({
       id: r.id, name: r.name, card: r, category: r.category_sub || r.category, distance_m: r.distance_m,
       good_price: r.good_price ? `${r.good_price_menu} ${r.good_price_won}원` : null,
-      years: r.years_open,
+      facts: facts(r, me.text),
       my_score: r.my_score ?? null, my_verdict: r.my_verdict == null ? null : verdictText(r.my_verdict),
       rating: r.n_ratings ? { n: r.n_ratings, overall: r.overall, taste: r.taste, visual: r.visual, mood: r.mood, price: r.price, service: serviceOf.get(r.id) ?? null, price_per_person: r.price_per_person } : null,
     }));
@@ -151,20 +161,76 @@ function foodFromWords(text) {
   return names.find((f) => text.includes(f)) ?? names.find((f) => FOODS[f].test(text));
 }
 
-// 말에서 바로 알 수 있는 조건으로 가게를 찾고, 말에 맞는 곳 → 또가자 → 좋아하는 음식 → 가까운 순으로 놓는다
+// 말에서 바로 알 수 있는 조건으로 가게를 찾고 점수 순으로 놓는다. 점수의 근거는 모두 우리가 가진 데이터다
 const SOUP = /국물|국밥|탕|찌개|뜨끈|해장/;
-async function findFirst(place, me) {
-  const found = await runTool("search_restaurants", { food: foodFromWords(me.text) }, place, me);
-  const label = (r) => `${r.category_sub ?? ""} ${r.name}`;
+const ALONE = /혼밥|혼자|1인/;
+const CHEAP = /만\s*원|가성비|저렴|싼|싸게|착한/;
+const MOOD = /분위기|데이트|조용|아늑|예쁜/;
+const ONE_BOWL = /국밥|국\/탕|찌개|덮밥|라멘|돈가스|돈까스|카츠|우동|소바|분식|김밥|초밥|백반|국수|버거|카레|샌드위치|만두/;
+const FOR_GROUP = /구이|고기|삼겹|갈비|족발|보쌈|곱창|전골|해산물|뷔페|샤브|닭갈비|찜|횟집|참치/;
+const label = (r) => `${r.category_sub ?? r.category ?? ""} ${r.name}`;
+
+// 이 가게를 고른 까닭 중 데이터로 확인되는 것만 문장으로 만든다. AI는 이 안에서만 이유를 쓴다
+function facts(r, text) {
+  return [
+    r.my_verdict === 1 && "또가자에 저장한 곳이에요.",
+    SOUP.test(text) && /국\/탕|찌개|국밥|전골/.test(label(r)) && "국물 요리를 하는 집이에요.",
+    ALONE.test(text) && ONE_BOWL.test(label(r)) && !FOR_GROUP.test(label(r)) && "혼자 먹기 좋은 한 그릇 메뉴예요.",
+    r.good_price && `${r.good_price_menu} ${r.good_price_won?.toLocaleString()}원인 착한가격업소예요.`,
+    r.n_ratings > 0 && `이용자 ${r.n_ratings}명이 평균 ${r.overall}점을 줬어요.`,
+    r.years_open >= 10 && `${Math.floor(r.years_open)}년째 영업하고 있어요.`,
+  ].filter(Boolean);
+}
+
+async function findFirst(place, me, seen) {
+  const input = { food: foodFromWords(me.text), only_good_price: false };
+  const found = await runTool("search_restaurants", input, place, me, 60);
   const words = me.text.split(/\s+/).filter((w) => w.length >= 2); // "초밥"처럼 이름이나 업종에 그대로 있는 말
-  const score = ({ card: r }) =>
-    (SOUP.test(me.text) && /국\/탕|찌개|국밥|전골/.test(label(r)) ? 5 : 0) + (words.some((w) => label(r).includes(w)) ? 4 : 0) +
-    (r.my_verdict === 1 ? 1 : 0) + (me.prefs.foods.some((f) => isFood(r, f)) ? 1 : 0) - r.distance_m / 500;
-  return found.sort((x, y) => score(y) - score(x)).slice(0, 12);
+  const score = ({ card: r }) => {
+    const t = label(r);
+    let n = -r.distance_m / 500;
+    if (SOUP.test(me.text) && /국\/탕|찌개|국밥|전골/.test(t)) n += 5;
+    if (words.some((w) => t.includes(w))) n += 4;
+    if (CHEAP.test(me.text) && r.good_price) n += 4;
+    if (ALONE.test(me.text)) n += FOR_GROUP.test(t) ? -2 : ONE_BOWL.test(t) ? 1 : 0;
+    if (r.my_verdict === 1) n += 1;
+    if (r.my_verdict === 0) n -= 1;
+    if (me.prefs.foods.some((f) => isFood(r, f))) n += 0.7;
+    if (r.good_price) n += 0.4;
+    if (r.n_ratings) n += (r.overall - 3) * 0.6;
+    n += Math.min(r.years_open ?? 0, 10) / 20; // 오래 버틴 집에 최대 0.5점
+    if (isChain(r) && !words.some((w) => r.name.includes(w))) n -= MOOD.test(me.text) ? 2 : 0.8;
+    if (seen.has(r.id)) n -= 6; // 다시 골라 달라고 하면 방금 본 곳은 뒤로
+    return n;
+  };
+  const sorted = found.map((x) => ({ x, n: score(x) })).sort((p, q) => q.n - p.n).map((p) => p.x);
+  // 같은 업종만 몰리지 않게 업종마다 4곳까지. 먹고 싶은 음식을 말했으면 그대로 둔다
+  const count = {};
+  const mixed = input.food || SOUP.test(me.text) ? sorted : sorted.filter((x) => (count[x.category] = (count[x.category] ?? 0) + 1) <= 4);
+  return checkOnMap(mixed.slice(0, 12), me);
+}
+
+// 네이버지도에 없는 가게(문을 닫았거나 신고만 된 곳)를 뺀다. 네이버가 답하지 않으면 그대로 둔다
+// 네이버에서 받은 이름과 업종은 화면에만 쓰고 AI에는 보내지 않는다
+async function checkOnMap(list, me) {
+  if (!hasNaver()) return list;
+  const checked = await Promise.all(list.map(async (x) => {
+    const slow = new Promise((resolve) => setTimeout(() => resolve(undefined), 2500));
+    const hit = await Promise.race([matchShop(x.card).catch(() => undefined), slow]);
+    if (hit) x.card = { ...x.card, map_name: hit.title, map_category: hit.category };
+    return { x, hit };
+  }));
+  // 신고된 업종은 밥집인데 네이버에는 카페로 나오는 곳(또는 그 반대)도 뺀다
+  const cafe = (hit) => kindOf({ name: hit.title, category_sub: hit.category }) === "cafe";
+  const right = ({ hit }) => !hit || cafe(hit) === (me.kind === "cafe");
+  const good = checked.filter((c) => c.hit && right(c));
+  if (good.length >= 3) return good.map((c) => c.x);
+  const rest = checked.filter((c) => c.hit !== null && right(c)).map((c) => c.x);
+  return rest.length ? rest : list;
 }
 
 export async function POST(req) {
-  const { message, place, myId, prefs } = await req.json();
+  const { message, place, myId, prefs, seen } = await req.json();
   if (!message || !place?.lat) return Response.json({ error: "message와 place가 필요해요" }, { status: 400 });
 
   if (!process.env.GEMINI_API_KEY) {
@@ -204,10 +270,10 @@ export async function POST(req) {
   try {
     // 말에서 알 수 있는 조건으로 먼저 찾아서 함께 보낸다. 이 안에서 고를 수 있으면 AI를 한 번만 부르면 된다
     const tFirst = Date.now();
-    first = await findFirst(place, me);
+    first = await findFirst(place, me, new Set(Array.isArray(seen) ? seen.slice(0, 50) : []));
     time.db += Date.now() - tFirst;
     remember(first);
-    messages[1].content += `\n\n[미리 찾은 가게: 반경 500m, 말에 잘 맞는 순서] ${forAI(first)}\n이 안에 조건에 맞는 곳이 3곳 있으면 도구를 부르지 말고 바로 답해. 반경이나 음식 종류를 바꿔야 할 때만 도구를 불러.`;
+    messages[1].content += `\n\n[미리 찾은 가게: 반경 500m, 추천 점수가 높은 순서] ${forAI(first)}\n특별한 까닭이 없으면 앞에 있는 곳부터 골라. 이 안에 조건에 맞는 곳이 3곳 있으면 도구를 부르지 말고 바로 답해. 반경이나 음식 종류를 바꿔야 할 때만 도구를 불러.`;
 
     const client = makeClient();
     for (let step = 0; step < MAX_STEPS; step++) {
@@ -228,7 +294,7 @@ export async function POST(req) {
         // 답에 적힌 [#id] 중 실제 도구 결과에 있던 가게만 버튼으로 만든다
         const ids = [...new Set([...raw.matchAll(/\[#(\d+)\]/g)].map((m) => Number(m[1])))];
         const { reasons, note } = splitReply(raw);
-        const picks = ids.filter((id) => names.has(id)).map((id) => ({ ...names.get(id), reason: reasons[id] ?? "" }));
+        const picks = ids.filter((id) => names.has(id)).map((id) => ({ ...names.get(id), reason: cleanReason(reasons[id], names.get(id), message) }));
         const askedMood = /분위기|조용|아늑|서비스|친절|데이트/.test(message);
         const reply = picks.length ? note.split("\n").filter((line) => askedMood || !line.includes("분위기 평가")).join("\n") : raw.replace(/\s*\[#\d+\]/g, ""); // 가게는 카드로 보여 주니 나머지 말만 남긴다
         return Response.json({ reply, picks, left: limitError ? null : left, time: { ...time, total: Date.now() - t0, region: process.env.VERCEL_REGION ?? "local" } });
@@ -255,8 +321,8 @@ export async function POST(req) {
     // AI가 늦거나(시간 초과) 바쁘면(429, 503) 조건에 맞는 가까운 곳을 직접 골라 준다
     if (e instanceof OpenAI.APIConnectionError || e.status) {
       console.log("AI 대신 직접 고름:", e.status ?? e.name, Date.now() - t0);
-      const picks = first.slice(0, 3).map(({ card }) => ({ ...card, reason: card.my_verdict === 1 ? "또가자에 저장한 곳이에요." : "" }));
-      if (picks.length) return Response.json({ picks, reply: "AI가 바빠서 가까운 곳으로 골랐어요. 다시 누르면 AI가 골라 줘요.", left: limitError ? null : left, why: e.status ?? e.name });
+      const picks = first.slice(0, 3).map(({ card }) => ({ ...card, reason: facts(card, message)[0] ?? "" }));
+      if (picks.length) return Response.json({ picks, reply: "AI가 바빠서 조건에 맞는 순서로 골랐어요.", left: limitError ? null : left, why: e.status ?? e.name });
       return Response.json({ error: "지금은 AI가 바빠요. 잠시 뒤에 다시 눌러 주세요." }, { status: 503 });
     }
     return Response.json({ error: e.message }, { status: 500 });

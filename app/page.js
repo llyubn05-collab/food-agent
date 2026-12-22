@@ -1,11 +1,12 @@
 "use client";
 // 메인 화면: 탭 네 개 (추천 / 같이 먹기 / 새 가게 / 내 기록)
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import NewShops from "../components/NewShops";
 import Popular from "../components/Popular";
 import Prefs from "../components/Prefs";
 import PartyBar from "../components/PartyBar";
+import Rising from "../components/Rising";
 import Report from "../components/Report";
 import Sheet from "../components/Sheet";
 import ShopCard from "../components/ShopCard";
@@ -15,21 +16,16 @@ import Together from "../components/Together";
 import Trend from "../components/Trend";
 import { Bob, BookIcon, FilterIcon, ForkIcon, PeopleIcon, PinIcon, SearchIcon, StoreIcon } from "../components/Icons";
 import { useBasket } from "../lib/basket";
+import { isGhost } from "../lib/ghost";
 import { MENUS } from "../lib/menus";
 import { likeBonus } from "../lib/kinds";
+import { PLACES } from "../lib/places";
 import { loadPrefs, savePrefs } from "../lib/prefs";
 import { MIN_RATINGS } from "../lib/taste";
 import { addMyScore } from "../lib/scores";
 import { track } from "../lib/track";
 import { getUserId } from "../lib/user";
 
-// 위치 권한이 없을 때 쓸 기준점 (역 좌표)
-const PLACES = [
-  { name: "서울대입구역", lat: 37.4812, lon: 126.9527 },
-  { name: "낙성대역", lat: 37.4769, lon: 126.9636 },
-  { name: "봉천역", lat: 37.4825, lon: 126.9417 },
-  { name: "사당역", lat: 37.4765, lon: 126.9816 },
-];
 const CATEGORIES = ["전체", "한식", "일식", "중국식", "경양식", "분식", "커피숍", "호프/통닭", "기타"];
 const TABS = [["find", "추천", ForkIcon], ["together", "같이 먹기", PeopleIcon], ["new", "새 가게", StoreIcon], ["report", "내 기록", BookIcon]];
 const START = { radius: 500, category: "전체", noBar: false, goodOnly: false, sortBy: "distance" };
@@ -96,7 +92,7 @@ function Find({ basket, place, setPlace, prefs }) {
     setLoading(true);
     setError("");
     (find.kind === "near" ? searchNear(place, f, prefs) : searchWords(place, find)).then(async ({ data, error }) => {
-      const rows = await addMyScore(supabase, data, getUserId());
+      const rows = await addMyScore(supabase, find.kind === "name" ? data : data?.filter((r) => !isGhost(r)), getUserId());
       if (!live) return;
       if (error) setError(error.message);
       else setRows(rows);
@@ -132,6 +128,11 @@ function Find({ basket, place, setPlace, prefs }) {
 
       <Trend picked={find.kind === "menu" ? find.word : ""} onPick={(word) => {
         setFind(find.word === word ? { kind: "near" } : { kind: "menu", word });
+        document.getElementById("list")?.scrollIntoView({ behavior: "smooth" });
+      }} />
+
+      <Rising place={PLACES.some((p) => p.name === place.name) ? place.name : PLACES[0].name} onPick={(r) => {
+        setFind({ kind: "name", word: r.name });
         document.getElementById("list")?.scrollIntoView({ behavior: "smooth" });
       }} />
 
@@ -232,6 +233,9 @@ function Agent({ place, basket, prefs, onRated }) {
   const [answer, setAnswer] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const asked = useRef(""); // 방금 물은 말. 같은 말을 다시 물으면 이미 본 곳을 뺀다
+  const seen = useRef([]);
+
   async function ask(e, example) {
     e?.preventDefault();
     const message = example ?? text;
@@ -244,10 +248,12 @@ function Agent({ place, basket, prefs, onRated }) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, place, myId: getUserId(), prefs }),
+        body: JSON.stringify({ message, place, myId: getUserId(), prefs, seen: message === asked.current ? seen.current : [] }),
       });
       const result = await res.json();
       setAnswer(result);
+      seen.current = [...(message === asked.current ? seen.current : []), ...(result.picks ?? []).map((p) => p.id)];
+      asked.current = message;
       if (result.error) track("ai_error", { reason: res.status === 429 ? "limit" : "error" });
       else track("view_picks", { pick_count: result.picks?.length ?? 0 });
     } catch {
