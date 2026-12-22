@@ -240,7 +240,7 @@ async function checkOnMap(list, me) {
   const good = checked.filter((c) => c.hit && right(c));
   if (good.length >= 3) return good.map((c) => c.x);
   const rest = checked.filter((c) => c.hit !== null && right(c)).map((c) => c.x);
-  return rest.length ? rest : list;
+  return rest;
 }
 
 export async function POST(req) {

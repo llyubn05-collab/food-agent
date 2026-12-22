@@ -1,6 +1,6 @@
 "use client";
 // 메인 화면: 탭 네 개 (추천 / 같이 먹기 / 새 가게 / 내 기록)
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import NewShops from "../components/NewShops";
 import Popular from "../components/Popular";
@@ -101,7 +101,7 @@ function Find({ basket, place, setPlace, prefs }) {
     return () => { live = false; };
   }, [place, f, find, version, prefs]);
 
-  const mapRows = useMemo(() => rows.slice(0, 100), [rows]);
+  const [mapRows, setMapRows] = useState([]); // 네이버에서 확인되어 목록에 나온 가게
   // 종류를 골랐으면 네이버 업종으로 한 번 더 가린다 ("기타"로 신고된 곳은 네이버를 봐야 안다)
   const keep = useCallback((r, info) => (find.kind !== "near" || f.category === "전체" || typeOf(r, info) === f.category) && !(f.noBar && typeOf(r, info) === "술집"), [find, f.category, f.noBar]);
 
@@ -160,7 +160,7 @@ function Find({ basket, place, setPlace, prefs }) {
       {error && <p className="error">{error}</p>}
       {find.kind === "near" && showMap && rows.length > 0 && <ShopMap place={place} rows={mapRows} onPick={(id) => setFocusId({ id })} />}
       {loading && !rows.length ? <p className="meta">찾는 중...</p> : !rows.length && !error && <p className="meta">찾은 가게가 없어요.</p>}
-      <ShopList rows={rows} keep={keep} basket={basket} focusId={focusId} onRated={() => setVersion(version + 1)} />
+      <ShopList rows={rows} keep={keep} basket={basket} focusId={focusId} onShown={setMapRows} onRated={() => setVersion(version + 1)} />
 
       {sheet && (
         <Sheet title="어디서, 무엇을?" onClose={() => setSheet(false)}>

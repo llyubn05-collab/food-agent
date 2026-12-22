@@ -2,6 +2,7 @@
 // 네이버 지도에 가게를 핀으로 표시한다. 핀을 누르면 이름이 뜨고 아래 카드로 이동할 수 있다
 // 키(Client ID)는 화면에 공개되는 값이라, 네이버 콘솔에 등록한 주소에서만 쓸 수 있게 되어 있다
 import { labelOf } from "../lib/kinds";
+import { useShopInfo } from "../lib/shopinfo";
 import { useEffect, useRef, useState } from "react";
 
 const KEY = process.env.NEXT_PUBLIC_NAVER_MAP_KEY;
@@ -24,6 +25,7 @@ export default function ShopMap({ place, rows, onPick }) {
   const map = useRef(null);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState(null);
+  const info = useShopInfo(rows.map((r) => r.id)); // 목록이 이미 물어본 답을 다시 쓴다
 
   useEffect(() => {
     let live = true;
@@ -39,14 +41,14 @@ export default function ShopMap({ place, rows, onPick }) {
       markers = rows.filter((r) => r.lat != null && r.lon != null).map((r) => {
         const position = new maps.LatLng(r.lat, r.lon);
         bounds.extend(position);
-        const marker = new maps.Marker({ map: map.current, position, title: r.name });
+        const marker = new maps.Marker({ map: map.current, position, title: info?.[r.id]?.name ?? r.name });
         maps.Event.addListener(marker, "click", () => setPicked(r));
         return marker;
       });
       if (markers.length) map.current.fitBounds(bounds); // 모든 핀이 보이게 확대 정도를 맞춘다
     }).catch((e) => live && setError(e.message));
     return () => { live = false; markers.forEach((m) => m.setMap(null)); };
-  }, [place, rows]);
+  }, [place, rows, info]);
 
   if (error) return <p className="error">{error}</p>;
   return (
@@ -54,7 +56,7 @@ export default function ShopMap({ place, rows, onPick }) {
       <div ref={box} className="shopmap" aria-label="가게 지도" />
       <p className="meta mapnote">
         {picked
-          ? <><b>{picked.name}</b> · {labelOf(picked)} <button type="button" onClick={() => onPick(picked.id)}>카드 보기</button></>
+          ? <><b>{info?.[picked.id]?.name ?? picked.name}</b> · {labelOf(picked, info?.[picked.id])} <button type="button" onClick={() => onPick(picked.id)}>카드 보기</button></>
           : "핀을 눌러 보세요."}
       </p>
     </section>

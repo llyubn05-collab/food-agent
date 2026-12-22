@@ -13,7 +13,7 @@ export default function Rising({ place, onPick }) {
     return () => { live = false; };
   }, [place]);
   const info = useShopInfo(items.map((r) => r.id));
-  const shown = items.filter((r) => info?.[r.id] !== null); // 네이버지도에 없는 곳은 뺀다
+  const shown = items.filter((r) => info?.[r.id]); // 네이버지도에서 확인된 곳만
   if (!info || !shown.length) return null;
   return (
     <section className="trend popular">

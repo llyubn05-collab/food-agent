@@ -19,7 +19,7 @@ async function check(ids) {
 
 // strict: 네이버가 아예 답하지 않을 때도 확인 안 된 가게를 보여 주지 않는다 (새로 생긴 가게)
 // keep(가게, 네이버 정보): 네이버 업종까지 본 뒤 조건에 맞는지 한 번 더 가린다
-export default function ShopList({ rows, basket, onRated, focusId, keep = all, strict = false }) {
+export default function ShopList({ rows, basket, onRated, focusId, keep = all, strict = false, onShown }) {
   const [shown, setShown] = useState(STEP);
   const [list, setList] = useState({ rows: null, ok: [], next: 0 }); // ok: 확인된 가게, next: 다음에 확인할 자리
   const now = list.rows === rows ? list : { rows, ok: [], next: 0 };
@@ -37,6 +37,9 @@ export default function ShopList({ rows, basket, onRated, focusId, keep = all, s
     });
     return () => { live = false; };
   }, [rows, busy, now.next, keep, strict]);
+
+  const count = Math.min(now.ok.length, shown);
+  useEffect(() => { onShown?.(now.ok.slice(0, count)); }, [now.ok, count, onShown]); // 지도에는 화면에 나온 가게만 표시한다
 
   useEffect(() => {
     const picked = rows.find((r) => r.id === focusId?.id);
