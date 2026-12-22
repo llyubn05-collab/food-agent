@@ -22,11 +22,11 @@ import { newIds, searchNew } from "../lib/newshops";
 import { MENUS } from "../lib/menus";
 import { TYPES, likeBonus, typeOf } from "../lib/kinds";
 import { PLACES } from "../lib/places";
-import { loadPrefs, savePrefs } from "../lib/prefs";
+import { forgetPrefs, loadPrefs, savePrefs } from "../lib/prefs";
 import { MIN_RATINGS } from "../lib/taste";
 import { addMyScore } from "../lib/scores";
 import { track } from "../lib/track";
-import { getUserId } from "../lib/user";
+import { codeIn, getUserId, setUserId } from "../lib/user";
 
 const CATEGORIES = ["전체", ...TYPES.filter((t) => t !== "기타")];
 const TABS = [["find", "추천", ForkIcon], ["together", "같이 먹기", PeopleIcon], ["report", "내 기록", BookIcon]];
@@ -38,6 +38,13 @@ export default function Home() {
   const basket = useBasket(); // 같이 먹기 후보
   const [prefs, setPrefs] = useState(null); // 내 취향. 아직 안 골랐으면 null
   const [asking, setAsking] = useState(""); // 취향 창: first 처음 왔을 때 / edit 고칠 때
+  const [linked, setLinked] = useState(null); // 다른 기기에서 복사한 내 기록 링크로 들어왔을 때의 코드
+  useEffect(() => {
+    const id = location.hash.startsWith("#my=") ? codeIn(location.hash) : null;
+    if (!location.hash.startsWith("#my=")) return;
+    history.replaceState(null, "", location.pathname); // 주소에 코드가 남지 않게 지운다
+    if (id && id !== getUserId()) setLinked(id);
+  }, []);
   useEffect(() => { loadPrefs().then((p) => { setPrefs(p); if (!p) setAsking("first"); }); }, []);
   const go = (key) => { setTab(key); track("view_tab", { tab: key }); scrollTo(0, 0); };
 
@@ -47,7 +54,14 @@ export default function Home() {
       {tab === "together" && <Together basket={basket} onFind={() => go("find")} />}
       {tab === "report" && <Report prefs={prefs} onPrefs={() => setAsking("edit")} />}
       <p className="foot"><a href="/about">이용 안내</a><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">날씨 Open-Meteo.com</a></p>
-      {asking && (
+      {linked && (
+        <Sheet title="내 기록을 이어서 볼까요?" onClose={() => setLinked(null)}>
+          <p>다른 기기에서 남긴 평가와 메모, 취향이 이 기기에도 나와요.</p>
+          <p className="meta">이 기기에서 따로 남긴 기록은 화면에서 안 보이게 돼요. 내가 복사한 링크가 아니면 닫아 주세요.</p>
+          <button type="button" className="main wide" onClick={() => { setUserId(linked); forgetPrefs(); location.reload(); }}>이어 보기</button>
+        </Sheet>
+      )}
+      {asking && !linked && (
         <Prefs first={asking === "first"} value={prefs} onSaved={setPrefs}
           onClose={() => { // 고르지 않고 닫아도 다음에 다시 묻지 않는다
             setAsking("");

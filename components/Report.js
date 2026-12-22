@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 import Saved from "./Saved";
 import Taste from "./Taste";
 import { forgetPrefs } from "../lib/prefs";
-import { getUserId, setUserId, todayKST } from "../lib/user";
+import { getUserId, myLink, setUserId, todayKST } from "../lib/user";
 
 const won = (n) => `${Number(n ?? 0).toLocaleString()}원`;
 const shift = (month, n) => {
@@ -21,6 +21,7 @@ export default function Report({ prefs, onPrefs }) {
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [note, setNote] = useState("");
+  const [erased, setErased] = useState("");
   const [sure, setSure] = useState(false);
   const [version, setVersion] = useState(0); // 바뀌면 내 취향을 다시 계산한다
   const [userId, setUser] = useState(""); // 화면이 뜬 뒤에 읽는다 (서버에는 저장소가 없어서)
@@ -34,10 +35,10 @@ export default function Report({ prefs, onPrefs }) {
   }, [month]);
   useEffect(() => { load(); }, [load]);
 
-  async function copyCode() {
+  async function copyLink() {
     try {
-      await navigator.clipboard.writeText(getUserId());
-      setNote("복사했어요. 다른 기기의 이 화면에 붙여 넣으세요.");
+      await navigator.clipboard.writeText(myLink());
+      setNote('복사했어요. 카카오톡 "나와의 채팅"처럼 나만 보는 곳에 보내 두고, 다른 기기에서 열어 보세요.');
     } catch {
       setNote("복사가 막혔어요. 브라우저의 클립보드 권한을 확인해 주세요.");
     }
@@ -46,13 +47,13 @@ export default function Report({ prefs, onPrefs }) {
     if (!sure) return setSure(true); // 되돌릴 수 없으니 한 번 더 누르게 한다
     const { error } = await supabase.rpc("delete_my_data", { my_id: getUserId() });
     setSure(false);
-    setNote(error ? error.message : "내 기록을 모두 지웠어요.");
+    setErased(error ? error.message : "내 기록을 모두 지웠어요.");
     if (!error) { forgetPrefs(); load(); setVersion(version + 1); }
   }
   function useCode(e) {
     e.preventDefault();
-    if (setUserId(code)) { setCode(""); forgetPrefs(); setNote("이 기기에 연결했어요. 취향은 화면을 새로 열면 바뀌어요."); setUser(getUserId()); load(); }
-    else setNote("코드 형식이 맞지 않아요.");
+    if (setUserId(code)) { setCode(""); forgetPrefs(); location.reload(); }
+    else setNote("링크가 잘린 것 같아요. 처음부터 끝까지 복사했는지 확인해 주세요.");
   }
 
   const max = Math.max(1, ...(data?.by_category ?? []).map((c) => c.won));
@@ -120,16 +121,21 @@ export default function Report({ prefs, onPrefs }) {
       </>}
 
       <details className="card">
-        <summary>내 기록 관리</summary>
-        <p className="meta">기록은 "내 코드"로 구분돼요. 코드를 아는 사람은 리포트를 볼 수 있으니 남에게 보여 주지 마세요.</p>
-        <form className="row" onSubmit={useCode}>
-          <button type="button" onClick={copyCode}>내 코드 복사</button>
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="다른 기기의 코드 붙여 넣기" aria-label="다른 기기의 코드" />
-          <button type="submit">연결</button>
+        <summary>다른 기기에서 이어 보기</summary>
+        <p>여기서 남긴 기록을 휴대폰이나 다른 컴퓨터에서도 볼 수 있어요.</p>
+        <button type="button" className="main wide" onClick={copyLink}>내 기록 링크 복사</button>
+        {note && <p role="status">{note}</p>}
+        <p className="meta">이 링크를 열면 누구나 내 기록을 볼 수 있어요. 나한테만 보내세요.</p>
+        <form onSubmit={useCode}>
+          <h3>다른 기기에서 복사한 링크가 있나요?</h3>
+          <div className="row">
+            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="링크 붙여 넣기" aria-label="다른 기기에서 복사한 링크" />
+            <button type="submit" disabled={!code.trim()}>이어 보기</button>
+          </div>
         </form>
-        <button type="button" onClick={deleteAll}>{sure ? "정말 지울까요? 되돌릴 수 없어요" : "내 기록 모두 지우기"}</button>
-        {note && <p className="meta">{note}</p>}
       </details>
+      <button type="button" className="erase" onClick={deleteAll}>{sure ? "정말 지울까요? 되돌릴 수 없어요" : "내 기록 모두 지우기"}</button>
+      {erased && <p className="count" role="status">{erased}</p>}
     </>
   );
 }

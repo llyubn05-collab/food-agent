@@ -189,7 +189,10 @@ nav button.on { background: var(--butter); color: var(--ink); }
 .log li { padding: 10px 0; display: flex; gap: 10px; border-top: 1px solid var(--line); font-size: 14px; }
 .log b { flex: 1; min-width: 0; }
 summary { min-height: 32px; cursor: pointer; font-weight: 700; }
-details .row { margin: 10px 0; }
+details > * + * { margin-top: 12px; }
+details .row { margin-top: 8px; }
+details h3 { font-size: 16px; }
+.erase { margin: 14px auto 0; display: block; background: none; border-color: transparent; color: var(--sub); font-size: 14px; text-decoration: underline; }
 details .row input { flex: 1 1 200px; }
 
 /* 이용 안내, 지도 */
