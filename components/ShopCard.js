@@ -27,7 +27,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason }) 
         {r.n_ratings > 0 && <span className="star"><StarIcon />{r.overall}</span>}
       </div>
       <p className="meta">{label}{r.distance_m != null && ` · ${r.distance_m}m`}{r.years_open >= 5 && ` · ${Math.floor(r.years_open)}년째`}</p>
-      {info.missing && <p className="meta">네이버지도에서 찾지 못한 곳이에요. 문을 닫았을 수 있어요.</p>}
+      {info.missing && <p className="meta">네이버에서 못 찾은 곳이에요. 가기 전에 확인해 보세요.</p>}
       {reason && <p className="reason">{reason}</p>}
       {r.my_memo && <p className="reason meta">{r.my_memo}</p>}
       {(r.good_price || r.is_bar || r.my_verdict != null || r.my_score != null) && (
