@@ -254,7 +254,11 @@ async function searchWords(place, find) {
     .select("id,name,category,category_sub,road_address,lat,lon,years_open,good_price,good_price_menu,good_price_won,is_bar")
     .or(words.flatMap((w) => columns.map((c) => `${c}.ilike."%${w}%"`)).join(",")).limit(500);
   const far = (r) => (r.lat == null ? null : Math.round(Math.hypot((r.lat - place.lat) * 111000, (r.lon - place.lon) * 88000)));
-  return { error, data: data?.map((r) => ({ ...r, distance_m: far(r) })).sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 50) };
+  const near = data?.map((r) => ({ ...r, distance_m: far(r) })).sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 50);
+  if (!near?.length) return { error, data: near };
+  const { data: sums } = await supabase.from("rating_summary").select("restaurant_id,n_ratings,overall").in("restaurant_id", near.map((r) => r.id)); // 모두의 평균 점수
+  const sumOf = new Map((sums ?? []).map((s) => [s.restaurant_id, s]));
+  return { error, data: near.map((r) => ({ ...r, n_ratings: sumOf.get(r.id)?.n_ratings, overall: sumOf.get(r.id)?.overall })) };
 }
 
 // 대화형 추천: 서버의 /api/chat 에이전트에게 요청을 보내고 가게 카드로 보여 준다

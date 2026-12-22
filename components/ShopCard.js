@@ -29,7 +29,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason, sh
       <Photos name={name} label={label} shop={r} photos={all && (info?.photos ?? [])} />
       <div className="top">
         <h3>{name}</h3>
-        {r.n_ratings > 0 && <span className="star"><StarIcon />{r.overall}</span>}
+        {r.n_ratings > 0 && <span className="star"><StarIcon />{Number(r.overall).toFixed(1)}<small>{r.n_ratings}명</small></span>}
       </div>
       <p className="meta">{label}{r.distance_m != null && ` · ${r.distance_m}m`}{r.years_open >= 5 && ` · ${Math.floor(r.years_open)}년째`}</p>
       {isNew && <p className="newshop">{waiting ? "새로 생긴 가게예요. 문을 열었는지 확인하고 방문해 보세요!" : "새로 생긴 가게예요. 한번 방문해 보세요!"}</p>}
@@ -40,7 +40,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason, sh
         </>
       )}
       {reason && <p className="reason">{reason}</p>}
-      {r.my_memo && <p className="reason meta">{r.my_memo}</p>}
+      {r.my_memo && <p className="reason meta"><b>내 메모</b> {r.my_memo}</p>}
       {(r.good_price || r.is_bar || r.my_verdict != null || r.my_score != null) && (
         <div className="badges">
           {r.my_verdict != null && <span className="badge good mood"><FaceIcon value={r.my_verdict} size={22} />{verdictText(r.my_verdict)}</span>}

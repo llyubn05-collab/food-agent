@@ -100,6 +100,7 @@ input[type="checkbox"] { width: 20px; min-height: 20px; accent-color: var(--ink)
 .top { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card h3 { font-size: 20px; overflow-wrap: anywhere; }
 .star { display: flex; align-items: center; gap: 3px; font-weight: 700; }
+.star small { font-weight: 400; font-size: 13px; color: var(--sub); }
 .star svg { fill: var(--butter); }
 .reason { margin-top: 6px; }
 .newshop { margin-top: 8px; padding: 6px 12px; border-radius: 12px; background: var(--pale); font-weight: 700; font-size: 14px; }
