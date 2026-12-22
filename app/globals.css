@@ -24,7 +24,7 @@ label { display: flex; align-items: center; gap: 8px; }
 .badge.new { background: #ffe8cc; color: #d9480f; }
 .score { margin: 10px 0 0; font-size: 14px; }
 .score b { color: #d9480f; font-size: 17px; }
-.actions { display: flex; gap: 8px; margin-top: 10px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .actions a { background: #03c75a; color: #fff; border-radius: 999px; padding: 8px 14px; text-decoration: none; min-height: 40px; display: inline-flex; align-items: center; }
 .rating { margin-top: 10px; padding: 10px; background: #fff8f0; border-radius: 10px; display: grid; gap: 6px; }
 .scorerow { display: flex; align-items: center; gap: 4px; }
@@ -59,3 +59,19 @@ button:disabled { opacity: .5; cursor: default; }
 .actions a.blog, .naver.blog { background: #fff; color: #1b7a3d; border: 1px solid #1b7a3d; }
 .pick { display: inline-flex; gap: 4px; }
 .pick .naver { display: inline-flex; align-items: center; }
+.pick button { min-height: 0; padding: 6px 12px; font-size: 14px; }
+main:has(.partybar) { padding-bottom: 220px; }
+.partybar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e3cdb8; }
+.partybar > * { max-width: 688px; margin-inline: auto; }
+.partybar input { flex: 1 1 130px; min-width: 0; padding: 9px 12px; border: 1px solid #e3cdb8; border-radius: 10px; font-size: 16px; }
+.partybar a { color: #d9480f; }
+.picked { display: flex; gap: 6px; overflow-x: auto; flex: 1 1 100%; }
+.picked button { flex: none; min-height: 34px; padding: 4px 12px; font-size: 14px; background: #f4ece4; }
+.vote button { flex: 1; padding-inline: 6px; }
+.result { margin-bottom: 12px; }
+.result .big { font-size: 24px; }
+.tastebar { grid-template-columns: minmax(0, 1fr) auto 3.5em; }
+.tastebar b { text-align: right; }
+.tastebar .plus { color: #d9480f; }
+.pick { flex-wrap: wrap; }
+.pick .blog, .pick button { flex: none; white-space: nowrap; }

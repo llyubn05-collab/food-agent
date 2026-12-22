@@ -3,9 +3,13 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import NewShops from "../components/NewShops";
+import PartyBar from "../components/PartyBar";
 import Report from "../components/Report";
 import ShopCard from "../components/ShopCard";
-import { naverBlog, naverMap } from "../lib/links";
+import { naverBlog, naverMap, shopName } from "../lib/links";
+import { useBasket } from "../lib/basket";
+import { MIN_RATINGS } from "../lib/taste";
+import { getUserId } from "../lib/user";
 
 // 위치 권한이 없을 때 쓸 기준점 (역 좌표)
 const PLACES = [
@@ -20,6 +24,7 @@ const TABS = [["find", "추천"], ["new", "새로 생긴 가게"], ["report", "�
 // 탭 세 개: 추천 / 새로 생긴 가게 / 월간 리포트
 export default function Home() {
   const [tab, setTab] = useState("find");
+  const basket = useBasket(); // 같이 먹기 후보
   const [now, setNow] = useState(""); // 지금 시간과 날씨
   useEffect(() => {
     fetch("/api/context").then((r) => r.json()).then((d) => setNow(d.text)).catch(() => {});
@@ -36,14 +41,15 @@ export default function Home() {
           <button key={key} className={tab === key ? "on" : ""} onClick={() => setTab(key)}>{label}</button>
         ))}
       </nav>
-      {tab === "find" && <Find />}
-      {tab === "new" && <NewShops />}
+      {tab === "find" && <Find basket={basket} />}
+      {tab === "new" && <NewShops basket={basket} />}
       {tab === "report" && <Report />}
+      <PartyBar basket={basket} />
     </main>
   );
 }
 
-function Find() {
+function Find({ basket }) {
   const [place, setPlace] = useState(PLACES[0]);
   const [radius, setRadius] = useState(500);
   const [category, setCategory] = useState("전체");
@@ -55,13 +61,17 @@ function Find() {
   const [error, setError] = useState("");
   const [mode, setMode] = useState("dine_in"); // 가서 먹기 / 배달
   const [q, setQ] = useState(""); // 가게 이름 검색어
+  const [nRated, setNRated] = useState(0); // 내 평점 수 (10개부터 취향 순 정렬을 연다)
+
+  const countMine = () => supabase.rpc("my_taste", { my_id: getUserId() }).then(({ data }) => setNRated(data?.n ?? 0));
+  useEffect(() => { countMine(); }, []);
 
   // 조건이 바뀔 때마다 DB 함수를 다시 부른다
   async function search() {
     setLoading(true);
     setError("");
     if (q.trim()) return searchByName();
-    const { data, error } = await supabase.rpc("nearby_restaurants", {
+    const filters = {
       my_lat: place.lat,
       my_lon: place.lon,
       radius_m: radius,
@@ -69,8 +79,10 @@ function Find() {
       exclude_bar: noBar,
       only_good_price: goodOnly,
       max_rows: 100,
-      sort_by: sortBy,
-    });
+    };
+    const { data, error } = sortBy === "taste"
+      ? await supabase.rpc("nearby_for_me", { ...filters, my_id: getUserId() })
+      : await supabase.rpc("nearby_restaurants", { ...filters, sort_by: sortBy });
     if (error) setError(error.message);
     else setRows(data);
     setLoading(false);
@@ -80,7 +92,7 @@ function Find() {
   async function searchByName() {
     const word = q.trim().replace(/[%_\\]/g, ""); // LIKE 검색에서 특별한 뜻이 있는 글자는 뺀다
     const { data, error } = await supabase.from("restaurants")
-      .select("id,name,category,category_sub,road_address,years_open,good_price,good_price_menu,good_price_won,is_bar")
+      .select("id,name,category,category_sub,road_address,lat,lon,years_open,good_price,good_price_menu,good_price_won,is_bar")
       .ilike("name", `%${word}%`).limit(50);
     if (error) setError(error.message);
     else setRows(data);
@@ -133,6 +145,9 @@ function Find() {
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
             <option value="distance">가까운 순</option>
             <option value="score">내 점수 높은 순</option>
+            <option value="taste" disabled={nRated < MIN_RATINGS}>
+              {nRated < MIN_RATINGS ? `내 취향 순 (평가 ${MIN_RATINGS - nRated}개 더 필요)` : "내 취향 순"}
+            </option>
           </select>
         </div>
 
@@ -142,7 +157,7 @@ function Find() {
         </div>
       </section>
 
-      <Agent place={place} mode={mode} />
+      <Agent place={place} mode={mode} basket={basket} />
 
       <form className="row find" onSubmit={(e) => { e.preventDefault(); search(); }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="가게 이름으로 찾기 (비우면 근처 목록)" aria-label="가게 이름" />
@@ -155,14 +170,14 @@ function Find() {
       {error && <p className="error">{error}</p>}
 
       <ul className="cards">
-        {rows.map((r) => <ShopCard key={r.id} r={r} delivery={mode === "delivery"} onRated={search} />)}
+        {rows.map((r) => <ShopCard key={r.id} r={r} delivery={mode === "delivery"} basket={basket} onRated={() => { search(); countMine(); }} />)}
       </ul>
     </>
   );
 }
 
 // 대화형 추천: 서버의 /api/chat 에이전트에게 요청을 보내고 답을 보여 준다
-function Agent({ place, mode }) {
+function Agent({ place, mode, basket }) {
   const [text, setText] = useState("");
   const [answer, setAnswer] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -179,7 +194,7 @@ function Agent({ place, mode }) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, place, mode }),
+        body: JSON.stringify({ message, place, mode, myId: getUserId() }),
       });
       setAnswer(await res.json());
     } catch (err) {
@@ -209,8 +224,9 @@ function Agent({ place, mode }) {
           <div className="row">
             {answer.picks?.map((p) => (
               <span key={p.id} className="pick">
-                <a className="naver" target="_blank" rel="noreferrer" href={naverMap(p.q)}>{p.name} 지도</a>
+                <a className="naver" target="_blank" rel="noreferrer" href={naverMap(shopName(p.name))}>{p.name} 지도</a>
                 <a className="naver blog" target="_blank" rel="noreferrer" href={naverBlog(p.q)}>후기</a>
+                <button type="button" disabled={basket.full && !basket.has(p.id)} onClick={() => basket.toggle(p)}>{basket.has(p.id) ? "담음" : "후보"}</button>
               </span>
             ))}
           </div>

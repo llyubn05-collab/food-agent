@@ -3,6 +3,7 @@
 import OpenAI from "openai";
 import { supabase } from "../../../lib/supabase";
 import { shopQuery } from "../../../lib/links";
+import { tasteText } from "../../../lib/taste";
 import { contextText, getContext } from "../../../lib/context";
 
 // Google Gemini API 무료 등급. OpenAI와 같은 형식의 주소를 제공해서 openai 라이브러리로 부른다
@@ -57,7 +58,8 @@ const SYSTEM = `너는 서울대생을 위한 관악구 "오늘 뭐 먹지" 추�
 - 지금 시간과 날씨는 업종과 거리를 고를 때 참고해. 사용자가 말한 조건이 항상 먼저야. 예: 비나 눈이 오거나 추우면 가까운 곳부터, 아침이나 야식 시간이면 술집·카페 여부를 확인.
 - 영업시간과 배달 가능 여부는 데이터에 없어. 이른 아침이나 밤 9시 이후, 또는 배달을 원할 때는 확인이 필요하다고 한 번만 짧게 알려 줘.
 - 배달이면 거리가 덜 중요하니 반경을 1500m까지 넓혀도 돼. 가서 먹기면 가까운 곳을 우선해.
-- 사용자가 평가한 가게(my_rating이 있는 곳)가 조건에 맞으면 우선 고려해.`;
+- 사용자가 평가한 가게(my_rating이 있는 곳)가 조건에 맞으면 우선 고려해.
+- [내 취향]이 있으면 조건이 비슷할 때만 참고하고, 이유로 쓸 때는 "평점이 높았던 업종"이라고 말해. 사용자가 말한 조건과 다르면 무시해.`;
 
 // 도구를 실제로 실행하는 부분: Supabase의 SQL 함수를 부른다
 async function runTool(name, input, place) {
@@ -82,7 +84,7 @@ async function runTool(name, input, place) {
     const data = [...near.data, ...(rated.data ?? []).filter((r) => r.n_ratings && !seen.has(r.id))];
     // 모델에게는 필요한 열만 짧게 보낸다 (토큰 = 비용 절약)
     return data.map((r) => ({
-      id: r.id, name: r.name, q: shopQuery(r.name, r.road_address), category: r.category_sub || r.category, distance_m: r.distance_m,
+      id: r.id, name: r.name, q: shopQuery(r), category: r.category_sub || r.category, distance_m: r.distance_m,
       good_price: r.good_price ? `${r.good_price_menu} ${r.good_price_won}원` : null,
       years: r.years_open, is_bar: r.is_bar,
       my_rating: r.n_ratings ? { overall: r.overall, taste: r.taste, visual: r.visual, mood: r.mood, price: r.price, price_per_person: r.price_per_person } : null,
@@ -91,28 +93,33 @@ async function runTool(name, input, place) {
   if (name === "get_restaurant_detail") {
     const { data, error } = await supabase
       .from("restaurants")
-      .select("id,name,category,category_sub,road_address,phone,years_open,good_price,good_price_menu,good_price_won,is_bar")
+      .select("id,name,category,category_sub,road_address,phone,lat,lon,years_open,good_price,good_price_menu,good_price_won,is_bar")
       .eq("id", input.id)
       .single();
     if (error) throw new Error(error.message);
     const { data: s } = await supabase.from("rating_summary").select("*").eq("restaurant_id", input.id).maybeSingle();
-    return { ...data, q: shopQuery(data.name, data.road_address), my_rating: s ?? null };
+    return { ...data, q: shopQuery(data), my_rating: s ?? null };
   }
   throw new Error(`알 수 없는 도구: ${name}`);
 }
 
 export async function POST(req) {
-  const { message, place, mode } = await req.json();
+  const { message, place, mode, myId } = await req.json();
   if (!message || !place?.lat) return Response.json({ error: "message와 place가 필요해요" }, { status: 400 });
 
   if (!process.env.GEMINI_API_KEY) {
     return Response.json({ error: "서버에 GEMINI_API_KEY가 없어요. Vercel 환경변수에 넣고 다시 배포해 주세요." }, { status: 500 });
   }
 
-  const ctx = await getContext();
+  // 날씨와 내 취향을 동시에 가져온다. 취향은 업종 이름과 금액만 AI에 보내고 내 코드는 보내지 않는다
+  const [ctx, mine] = await Promise.all([
+    getContext(),
+    myId ? supabase.rpc("my_taste", { my_id: String(myId) }) : { data: null },
+  ]);
+  const taste = tasteText(mine.data);
   const messages = [
     { role: "system", content: SYSTEM },
-    { role: "user", content: `[기준 위치: ${place.name}] [지금: ${contextText(ctx)}] [먹는 방식: ${mode === "delivery" ? "배달" : "가서 먹기"}]\n${message}` },
+    { role: "user", content: `[기준 위치: ${place.name}] [지금: ${contextText(ctx)}] [먹는 방식: ${mode === "delivery" ? "배달" : "가서 먹기"}]${taste ? ` [내 취향: ${taste}]` : ""}\n${message}` },
   ];
   const names = new Map(); // 도구 결과에 나온 식당 id → 이름 (답에 나온 곳을 화면에 버튼으로 보여 주기용)
 

@@ -2,6 +2,7 @@
 // 월간 리포트: DB 함수 monthly_report가 집계한 결과를 보여 준다
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import Taste from "./Taste";
 import { getUserId, setUserId, todayKST } from "../lib/user";
 
 const won = (n) => `${Number(n ?? 0).toLocaleString()}원`;
@@ -17,6 +18,8 @@ export default function Report() {
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [note, setNote] = useState("");
+  const [userId, setUser] = useState(""); // 화면이 뜬 뒤에 읽는다 (서버에는 저장소가 없어서)
+  useEffect(() => { setUser(getUserId()); }, []);
 
   const load = useCallback(async () => {
     setError("");
@@ -36,7 +39,7 @@ export default function Report() {
   }
   function useCode(e) {
     e.preventDefault();
-    if (setUserId(code)) { setCode(""); setNote("이 기기에 연결했어요."); load(); }
+    if (setUserId(code)) { setCode(""); setNote("이 기기에 연결했어요."); setUser(getUserId()); load(); }
     else setNote("코드 형식이 맞지 않아요.");
   }
 
@@ -86,6 +89,8 @@ export default function Report() {
           </ul>
         </section>
       )}
+
+      {userId && <Taste userId={userId} />}
 
       <details className="card">
         <summary>다른 기기에서 이어 쓰기</summary>

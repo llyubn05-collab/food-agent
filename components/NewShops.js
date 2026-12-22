@@ -7,7 +7,7 @@ import ShopCard from "./ShopCard";
 const DATA_UNTIL = "2026-12-18"; // 지금 DB에 들어 있는 가장 최근 영업 신고일
 const since = new Date(new Date(DATA_UNTIL).getTime() - 30 * 86400000).toISOString().slice(0, 10);
 
-export default function NewShops() {
+export default function NewShops({ basket }) {
   const [noBar, setNoBar] = useState(false);
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
@@ -15,7 +15,7 @@ export default function NewShops() {
   useEffect(() => {
     let live = true; // 조건을 빨리 바꿀 때 늦게 온 예전 결과를 버린다
     let q = supabase.from("restaurants")
-      .select("id,name,category,category_sub,road_address,opened_on,good_price,good_price_menu,good_price_won,is_bar")
+      .select("id,name,category,category_sub,road_address,lat,lon,opened_on,good_price,good_price_menu,good_price_won,is_bar")
       .gte("opened_on", since)
       .order("opened_on", { ascending: false })
       .limit(200);
@@ -38,7 +38,7 @@ export default function NewShops() {
       </section>
       <p className="count">{rows ? `관악구 전체 ${rows.length}곳` : "찾는 중..."} · 12월 18일까지의 데이터</p>
       {error && <p className="error">{error}</p>}
-      <ul className="cards">{rows?.map((r) => <ShopCard key={r.id} r={r} />)}</ul>
+      <ul className="cards">{rows?.map((r) => <ShopCard key={r.id} r={r} basket={basket} />)}</ul>
     </>
   );
 }

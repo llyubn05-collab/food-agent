@@ -2,13 +2,14 @@
 // 식당 특징 카드 하나 (추천 목록, 이름 검색, 새로 생긴 가게에서 같이 쓴다)
 import { useState } from "react";
 import RatingForm from "./RatingForm";
-import { naverBlog, naverMap, shopQuery } from "../lib/links";
+import { cleanAddress, naverBlog, naverMap, shopName, shopQuery } from "../lib/links";
 
 // 2026-12-18 → 12월 18일
 const dayText = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
-export default function ShopCard({ r, delivery, onRated }) {
-  const q = shopQuery(r.name, r.road_address); // 네이버 검색어
+export default function ShopCard({ r, delivery, basket, onRated }) {
+  const q = shopQuery(r); // 블로그 검색어
+  const address = cleanAddress(r.road_address);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -38,6 +39,9 @@ export default function ShopCard({ r, delivery, onRated }) {
         {r.is_bar && <span className="badge">술집</span>}
       </div>
 
+      {r.expected != null && (
+        <p className="score">내 예상 점수 <b>{r.expected}</b>{r.my_visits > 0 && ` · ${r.my_visits}번 가 봤어요`}</p>
+      )}
       {r.n_ratings > 0 && (
         <p className="score">
           점수 <b>{r.overall}</b> · 맛 {r.taste} · 비주얼 {r.visual} · 분위기 {r.mood} · 가격 {r.price}
@@ -46,9 +50,15 @@ export default function ShopCard({ r, delivery, onRated }) {
       )}
 
       <div className="actions">
-        <a href={naverMap(q)} target="_blank" rel="noreferrer">네이버지도</a>
+        <a href={naverMap(shopName(r.name))} target="_blank" rel="noreferrer">네이버지도</a>
         <a className="blog" href={naverBlog(q)} target="_blank" rel="noreferrer">블로그 후기</a>
+        {address && <a className="blog" href={naverMap(address)} target="_blank" rel="noreferrer">건물 위치</a>}
         {delivery && <button onClick={copyName}>{copied ? "복사했어요" : "이름 복사"}</button>}
+        {basket && (
+          <button className={basket.has(r.id) ? "on" : ""} disabled={basket.full && !basket.has(r.id)} onClick={() => basket.toggle(r)}>
+            {basket.has(r.id) ? "후보에 담음" : "같이 먹기 후보"}
+          </button>
+        )}
         <button onClick={() => setOpen(!open)}>평가하기</button>
       </div>
 
