@@ -39,9 +39,10 @@ export default function NewShops({ basket }) {
         <h1>새로 생긴 가게</h1>
         <label className="check"><input type="checkbox" checked={noBar} onChange={(e) => setNoBar(e.target.checked)} /> 술집 빼기</label>
       </div>
+      <p className="sub">최근 한 달 안에 영업 신고를 하고, 네이버지도에 등록된 곳이에요.</p>
       {error && <p className="error">{error}</p>}
       {!rows && !error && <p className="meta">찾는 중...</p>}
-      {rows && <ShopList rows={rows} basket={basket} onRated={() => setVersion((v) => v + 1)} />}
+      {rows && <ShopList strict rows={rows} basket={basket} onRated={() => setVersion((v) => v + 1)} />}
     </>
   );
 }

@@ -8,8 +8,18 @@ const STEP = 10;
 const PART = 12; // 한 번에 확인하는 가게 수
 const all = () => true;
 
+// 네이버 확인에 실패한 가게는 한 번 더 묻고, 그래도 모르면 뺀다
+async function check(ids) {
+  const info = await getInfo(ids);
+  const unknown = ids.filter((id) => info[id] === undefined);
+  if (!unknown.length) return info;
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  return { ...info, ...(await getInfo(unknown)) };
+}
+
+// strict: 네이버가 아예 답하지 않을 때도 확인 안 된 가게를 보여 주지 않는다 (새로 생긴 가게)
 // keep(가게, 네이버 정보): 네이버 업종까지 본 뒤 조건에 맞는지 한 번 더 가린다
-export default function ShopList({ rows, basket, onRated, focusId, keep = all }) {
+export default function ShopList({ rows, basket, onRated, focusId, keep = all, strict = false }) {
   const [shown, setShown] = useState(STEP);
   const [list, setList] = useState({ rows: null, ok: [], next: 0 }); // ok: 확인된 가게, next: 다음에 확인할 자리
   const now = list.rows === rows ? list : { rows, ok: [], next: 0 };
@@ -21,11 +31,12 @@ export default function ShopList({ rows, basket, onRated, focusId, keep = all })
     if (!busy) return;
     let live = true;
     const part = rows.slice(now.next, now.next + PART);
-    getInfo(part.map((r) => r.id)).then((info) => {
-      if (live) setList({ rows, ok: [...now.ok, ...part.filter((r) => info[r.id] !== null && keep(r, info[r.id]))], next: now.next + PART });
+    check(part.map((r) => r.id)).then((info) => {
+      const down = !strict && part.every((r) => info[r.id] === undefined); // 네이버가 멈춘 때는 우리 정보로라도 보여 준다
+      if (live) setList({ rows, ok: [...now.ok, ...part.filter((r) => (info[r.id] || down) && keep(r, info[r.id]))], next: now.next + PART });
     });
     return () => { live = false; };
-  }, [rows, busy, now.next, keep]);
+  }, [rows, busy, now.next, keep, strict]);
 
   useEffect(() => {
     const picked = rows.find((r) => r.id === focusId?.id);

@@ -1,5 +1,5 @@
 "use client";
-// 그 가게의 사진만 크게 보여 준다. 없으면 업종 그림을 보여 준다
+// 사장님이 네이버에 올린 사진만 크게 보여 준다. 없으면 업종 그림을 보여 준다
 // 작은 미리 보기를 먼저 깔고 원본이 다 오면 덮는다. 원본이 안 열리면 미리 보기로 남는다
 import { useState } from "react";
 import { naverImage, shopQuery } from "../lib/links";
