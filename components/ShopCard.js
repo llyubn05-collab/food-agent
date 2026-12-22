@@ -1,63 +1,52 @@
 "use client";
-// 식당 특징 카드 하나 (추천 목록, 이름 검색, 새로 생긴 가게에서 같이 쓴다)
+// 가게 카드 하나 (AI 추천, 근처 목록, 새 가게에서 같이 쓴다)
 import { useState } from "react";
 import BlogPosts from "./BlogPosts";
+import Photos from "./Photos";
 import RatingForm from "./RatingForm";
+import Sheet from "./Sheet";
+import { CheckIcon, PenIcon, PinIcon, PlusIcon, StarIcon } from "./Icons";
 import { track } from "../lib/track";
-import { cleanAddress, naverBlog, naverMap, naverShop, shopQuery } from "../lib/links";
+import { mapLink, naverBlog, shopQuery } from "../lib/links";
 
-// 2026-12-18 → 12월 18일
-const dayText = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
-
-export default function ShopCard({ r, basket, onRated }) {
-  const address = cleanAddress(r.road_address);
-  const [open, setOpen] = useState(""); // 펼친 칸: rate(평가) / blog(블로그)
-  const flip = (name) => setOpen(open === name ? "" : name);
+export default function ShopCard({ r, basket, onRated, from = "list", reason }) {
+  const [open, setOpen] = useState(""); // 열린 창: rate(평가) / blog(블로그)
+  const picked = basket?.has(r.id);
+  const inline = process.env.NEXT_PUBLIC_BLOG_INLINE;
+  const openBlog = () => track("open_blog", { from });
 
   return (
-    <li className="card" id={`shop-${r.id}`}>
+    <li className="card" id={from === "ai" ? undefined : `shop-${r.id}`}>
+      <Photos r={r} />
       <div className="top">
-        <h2>{r.name}</h2>
-        {r.distance_m != null && <span className="dist">{r.distance_m}m</span>}
+        <h3>{r.name}</h3>
+        {r.n_ratings > 0 && <span className="star"><StarIcon />{r.overall}</span>}
       </div>
-      <p className="meta">{r.category_sub || r.category} · {r.road_address?.replace("서울특별시 관악구 ", "")}</p>
-
-      <div className="badges">
-        {r.opened_on && <span className="badge new">{dayText(r.opened_on)} 영업 신고</span>}
-        {r.good_price && <span className="badge good">착한가격 {r.good_price_menu} {r.good_price_won?.toLocaleString()}원</span>}
-        {r.years_open >= 5 && <span className="badge">영업 {Math.floor(r.years_open)}년째</span>}
-        {!r.opened_on && r.years_open < 1 && <span className="badge new">새로 생김</span>}
-        {r.is_bar && <span className="badge">술집</span>}
-      </div>
-
-      {r.expected != null && (
-        <p className="score">내 예상 점수 <b>{r.expected}</b>{r.my_visits > 0 && ` · ${r.my_visits}번 가 봤어요`}</p>
-      )}
-      {r.my_score != null && <p className="score">내 점수 <b>{r.my_score}</b></p>}
-      {r.n_ratings > 0 && (
-        <p className="score">
-          모두의 점수 <b>{r.overall}</b> (평가 {r.n_ratings}개) · 맛 {r.taste} · 비주얼 {r.visual} · 분위기 {r.mood} · 가격 {r.price}
-          {r.price_per_person && ` · 1인 ${Number(r.price_per_person).toLocaleString()}원`}
-        </p>
+      <p className="meta">{r.category_sub || r.category}{r.distance_m != null && ` · ${r.distance_m}m`}{r.years_open >= 5 && ` · ${Math.floor(r.years_open)}년째`}</p>
+      {reason && <p className="reason">{reason}</p>}
+      {(r.good_price || r.is_bar || r.my_score != null || r.expected != null) && (
+        <div className="badges">
+          {r.good_price && <span className="badge good">{r.good_price_menu} {r.good_price_won?.toLocaleString()}원</span>}
+          {r.is_bar && <span className="badge">술집</span>}
+          {r.my_score != null && <span className="badge">내 점수 {r.my_score}</span>}
+          {r.expected != null && <span className="badge">내 예상 {r.expected}</span>}
+        </div>
       )}
 
       <div className="actions">
-        <a href={naverShop(r)} onClick={() => track("open_map", { from: "list" })} target="_blank" rel="noreferrer">네이버지도</a>
-        {process.env.NEXT_PUBLIC_BLOG_INLINE
-          ? <button onClick={() => { if (open !== "blog") track("open_blog", { from: "list" }); flip("blog"); }}>블로그 후기</button>
-          : <a className="blog" href={naverBlog(shopQuery(r))} onClick={() => track("open_blog", { from: "list" })} target="_blank" rel="noreferrer">블로그 후기</a>}
-        {address && <a className="blog" href={naverMap(address)} target="_blank" rel="noreferrer">건물 위치</a>}
+        <a className="btn main" href={mapLink(r)} target="_blank" rel="noreferrer" onClick={() => track("open_map", { from })}><PinIcon />지도</a>
+        {inline
+          ? <button type="button" onClick={() => { openBlog(); setOpen("blog"); }}><PenIcon />블로그</button>
+          : <a className="btn" href={naverBlog(shopQuery(r))} target="_blank" rel="noreferrer" onClick={openBlog}><PenIcon />블로그</a>}
+        <button type="button" className="icon" aria-label={`${r.name} 평가하기`} title="평가하기" onClick={() => setOpen("rate")}><StarIcon /></button>
         {basket && (
-          <button className={basket.has(r.id) ? "on" : ""} disabled={basket.full && !basket.has(r.id)} onClick={() => basket.toggle(r)}>
-            {basket.has(r.id) ? "후보에 담음" : "같이 먹기 후보"}
-          </button>
+          <button type="button" className={`icon${picked ? " on" : ""}`} aria-pressed={picked} aria-label={`${r.name} 같이 먹기 후보`} title="같이 먹기 후보"
+            disabled={basket.full && !picked} onClick={() => basket.toggle(r)}>{picked ? <CheckIcon /> : <PlusIcon />}</button>
         )}
-        <button onClick={() => flip("rate")}>평가하기</button>
       </div>
 
-      {open === "blog" && <BlogPosts r={r} />}
-      {open === "rate" && <RatingForm restaurantId={r.id} onDone={() => { setOpen(""); onRated?.(); }} />}
-      <p className="source">영업 신고일 기준 · 출처: 서울시, 소상공인시장진흥공단, 행정안전부</p>
+      {open === "blog" && <Sheet title={r.name} onClose={() => setOpen("")}><BlogPosts r={r} /></Sheet>}
+      {open === "rate" && <Sheet title={r.name} onClose={() => setOpen("")}><RatingForm restaurantId={r.id} onDone={() => { setOpen(""); onRated?.(); }} /></Sheet>}
     </li>
   );
 }

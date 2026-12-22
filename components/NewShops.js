@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { addMyScore } from "../lib/scores";
 import { getUserId } from "../lib/user";
-import ShopCard from "./ShopCard";
+import ShopList from "./ShopList";
 
 const DATA_UNTIL = "2026-12-18"; // 지금 DB에 들어 있는 가장 최근 영업 신고일
 const since = new Date(new Date(DATA_UNTIL).getTime() - 30 * 86400000).toISOString().slice(0, 10);
@@ -34,15 +34,13 @@ export default function NewShops({ basket }) {
 
   return (
     <>
-      <section className="controls">
-        <div className="row">
-          <b>최근 한 달</b>
-          <label className="check"><input type="checkbox" checked={noBar} onChange={(e) => setNoBar(e.target.checked)} /> 술집 빼기</label>
-        </div>
-      </section>
-      <p className="count">{rows ? `관악구 전체 ${rows.length}곳` : "찾는 중..."} · 12월 18일까지의 데이터</p>
+      <div className="pagehead">
+        <h1>새로 생긴 가게</h1>
+        <label className="check"><input type="checkbox" checked={noBar} onChange={(e) => setNoBar(e.target.checked)} /> 술집 빼기</label>
+      </div>
       {error && <p className="error">{error}</p>}
-      <ul className="cards">{rows?.map((r) => <ShopCard key={r.id} r={r} basket={basket} onRated={() => setVersion((v) => v + 1)} />)}</ul>
+      {!rows && !error && <p className="meta">찾는 중...</p>}
+      {rows && <ShopList rows={rows} basket={basket} onRated={() => setVersion((v) => v + 1)} />}
     </>
   );
 }

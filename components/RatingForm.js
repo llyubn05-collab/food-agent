@@ -44,9 +44,9 @@ export default function RatingForm({ restaurantId, onDone }) {
       <div className="row">
         <label>먹은 날 <input type="date" value={day} max={todayKST()} required onChange={(e) => setDay(e.target.value)} /></label>
       </div>
-      <input type="number" min="0" step="100" placeholder="내가 낸 돈(원), 리포트에 쓰여요" value={won} onChange={(e) => setWon(e.target.value)} />
+      <input type="number" min="0" step="100" placeholder="내가 낸 돈(원)" aria-label="내가 낸 돈(원)" value={won} onChange={(e) => setWon(e.target.value)} />
       {error && <p className="error">{error}</p>}
-      <button type="submit" className="on" disabled={saving}>{saving ? "저장 중..." : "저장"}</button>
+      <button type="submit" className="main wide" disabled={saving}>{saving ? "저장 중..." : "저장"}</button>
     </form>
   );
 }

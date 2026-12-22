@@ -1,15 +1,19 @@
 "use client";
-// 메인 화면: 위치 고르기 → 조건 고르기 → DB 함수(nearby_restaurants) 호출 → 식당 카드 목록
+// 메인 화면: 탭 네 개 (추천 / 같이 먹기 / 새 가게 / 내 기록)
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import NewShops from "../components/NewShops";
 import PartyBar from "../components/PartyBar";
 import Report from "../components/Report";
-import ShopMap from "../components/ShopMap";
+import Sheet from "../components/Sheet";
 import ShopCard from "../components/ShopCard";
+import ShopList from "../components/ShopList";
+import ShopMap from "../components/ShopMap";
 import Together from "../components/Together";
-import { naverBlog, naverShop } from "../lib/links";
+import Trend from "../components/Trend";
+import { Bob, BookIcon, FilterIcon, ForkIcon, PeopleIcon, PinIcon, SearchIcon, StoreIcon } from "../components/Icons";
 import { useBasket } from "../lib/basket";
+import { MENUS } from "../lib/menus";
 import { MIN_RATINGS } from "../lib/taste";
 import { addMyScore } from "../lib/scores";
 import { track } from "../lib/track";
@@ -23,88 +27,69 @@ const PLACES = [
   { name: "사당역", lat: 37.4765, lon: 126.9816 },
 ];
 const CATEGORIES = ["전체", "한식", "일식", "중국식", "경양식", "분식", "커피숍", "호프/통닭", "기타"];
-const TABS = [["find", "추천"], ["together", "같이 먹기"], ["new", "새로 생긴 가게"], ["report", "월간 리포트"]];
+const TABS = [["find", "추천", ForkIcon], ["together", "같이 먹기", PeopleIcon], ["new", "새 가게", StoreIcon], ["report", "내 기록", BookIcon]];
+const START = { radius: 500, category: "전체", noBar: false, goodOnly: false, sortBy: "distance" };
 
-// 탭 네 개: 추천 / 같이 먹기 / 새로 생긴 가게 / 월간 리포트
 export default function Home() {
   const [tab, setTab] = useState("find");
+  const [place, setPlace] = useState(PLACES[0]);
   const basket = useBasket(); // 같이 먹기 후보
-  const [now, setNow] = useState(""); // 지금 시간과 날씨
-  useEffect(() => {
-    fetch("/api/context").then((r) => r.json()).then((d) => setNow(d.text)).catch(() => {});
-  }, []);
+  const go = (key) => { setTab(key); track("view_tab", { tab: key }); scrollTo(0, 0); };
 
   return (
     <main>
-      <header>
-        <h1>오늘 뭐 먹지</h1>
-        <p className="sub">{now ? `지금 ${now}` : "관악구 영업 중 식당 5,693곳"}</p>
-      </header>
-      <nav className="row tabs">
-        {TABS.map(([key, label]) => (
-          <button key={key} className={tab === key ? "on" : ""} onClick={() => { setTab(key); track("view_tab", { tab: key }); }}>{label}</button>
-        ))}
-      </nav>
-      {tab === "find" && <Find basket={basket} />}
-      {tab === "together" && <Together basket={basket} onFind={() => setTab("find")} />}
+      {tab === "find" && <Find basket={basket} place={place} setPlace={setPlace} />}
+      {tab === "together" && <Together basket={basket} onFind={() => go("find")} />}
       {tab === "new" && <NewShops basket={basket} />}
       {tab === "report" && <Report />}
-      <p className="source"><a href="/about">이용 안내</a> · 날씨: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a></p>
-      <PartyBar basket={basket} />
+      <p className="foot"><a href="/about">이용 안내</a><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">날씨 Open-Meteo.com</a></p>
+      <div className="dock">
+        <PartyBar basket={basket} />
+        <nav aria-label="메뉴">
+          {TABS.map(([key, label, TabIcon]) => (
+            <button type="button" key={key} className={tab === key ? "on" : ""} aria-current={tab === key ? "page" : undefined} onClick={() => go(key)}><TabIcon />{label}</button>
+          ))}
+        </nav>
+      </div>
     </main>
   );
 }
 
-function Find({ basket }) {
-  const [place, setPlace] = useState(PLACES[0]);
-  const [radius, setRadius] = useState(500);
-  const [category, setCategory] = useState("전체");
-  const [noBar, setNoBar] = useState(false);
-  const [goodOnly, setGoodOnly] = useState(false);
-  const [sortBy, setSortBy] = useState("distance");
+function Find({ basket, place, setPlace }) {
+  const [now, setNow] = useState(""); // 지금 시간과 날씨
+  const [f, setF] = useState(START); // 조건
+  const [sheet, setSheet] = useState(false); // 조건 창
+  const [q, setQ] = useState(""); // 가게 이름 검색어
+  const [find, setFind] = useState({ kind: "near" }); // near 근처 / name 이름 / menu 순위에서 고른 메뉴
   const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showMap, setShowMap] = useState(false);
-  const [q, setQ] = useState(""); // 가게 이름 검색어
+  const [focusId, setFocusId] = useState(null); // 지도에서 고른 가게
   const [nRated, setNRated] = useState(0); // 내 평점 수 (10개부터 취향 순 정렬을 연다)
+  const [version, setVersion] = useState(0); // 평가를 남기면 목록을 다시 읽는다
 
-  const countMine = () => supabase.rpc("my_taste", { my_id: getUserId() }).then(({ data }) => setNRated(data?.n ?? 0));
-  useEffect(() => { countMine(); }, []);
+  useEffect(() => {
+    fetch("/api/context").then((r) => r.json()).then((d) => setNow(d.short)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    supabase.rpc("my_taste", { my_id: getUserId() }).then(({ data }) => setNRated(data?.n ?? 0));
+  }, [version]);
 
-  // 조건이 바뀔 때마다 DB 함수를 다시 부른다
-  async function search() {
+  // 조건이 바뀔 때마다 DB에서 다시 찾는다. 늦게 온 예전 결과는 버린다
+  useEffect(() => {
+    let live = true;
     setLoading(true);
     setError("");
-    if (q.trim()) return searchByName();
-    const filters = {
-      my_lat: place.lat,
-      my_lon: place.lon,
-      radius_m: radius,
-      only_category: category === "전체" ? null : category,
-      exclude_bar: noBar,
-      only_good_price: goodOnly,
-      max_rows: 100,
-    };
-    const { data, error } = sortBy === "taste"
-      ? await supabase.rpc("nearby_for_me", { ...filters, my_id: getUserId() })
-      : await supabase.rpc("nearby_restaurants", { ...filters, sort_by: sortBy });
-    if (error) setError(error.message);
-    else setRows(await addMyScore(supabase, data, getUserId()));
-    setLoading(false);
-  }
-
-  // 이름으로 찾기: 위치와 상관없이 관악구 전체에서 (평가할 가게를 찾을 때 편하다)
-  async function searchByName() {
-    const word = q.trim().replace(/[%_\\]/g, ""); // LIKE 검색에서 특별한 뜻이 있는 글자는 뺀다
-    const { data, error } = await supabase.from("restaurants")
-      .select("id,name,category,category_sub,road_address,lat,lon,years_open,good_price,good_price_menu,good_price_won,is_bar")
-      .ilike("name", `%${word}%`).limit(50);
-    if (error) setError(error.message);
-    else setRows(await addMyScore(supabase, data, getUserId()));
-    setLoading(false);
-  }
-  useEffect(() => { search(); }, [place, radius, category, noBar, goodOnly, sortBy]);
+    (find.kind === "near" ? searchNear(place, f) : searchWords(place, find)).then(async ({ data, error }) => {
+      const rows = await addMyScore(supabase, data, getUserId());
+      if (!live) return;
+      if (error) setError(error.message);
+      else setRows(rows);
+      setLoading(false);
+    });
+    return () => { live = false; };
+  }, [place, f, find, version]);
 
   // 브라우저 위치 권한으로 현재 좌표 받기 (좌표는 DB에 저장하지 않음)
   function useMyLocation() {
@@ -114,87 +99,121 @@ function Find({ basket }) {
       () => setError("위치 권한이 없어요. 역을 골라 주세요.")
     );
   }
+  const set = (change) => { setF({ ...f, ...change }); setFind({ kind: "near" }); };
+  const changed = ["category", "noBar", "goodOnly", "sortBy", "radius"].filter((k) => f[k] !== START[k]).length;
+  const title = find.kind === "near" ? `${place.name} 근처` : `${find.word} 가게`;
 
   return (
     <>
-      <section className="controls">
-        <div className="row">
-          {PLACES.map((p) => (
-            <button key={p.name} className={place.name === p.name ? "on" : ""} onClick={() => setPlace(p)}>
-              {p.name}
-            </button>
-          ))}
-          <button className={place.name === "내 위치" ? "on" : ""} onClick={useMyLocation}>내 위치</button>
+      <div className="hero">
+        <div className="herotop">
+          <button type="button" onClick={() => setSheet(true)}><PinIcon />{place.name}</button>
+          <span>{now}</span>
         </div>
+        <h1>오늘 뭐 먹지?</h1>
+        <Bob width={190} />
+      </div>
+      <Agent place={place} basket={basket} onRated={() => setVersion(version + 1)} />
 
-        <div className="row">
-          <label>
-            반경 {radius}m
-            <input type="range" min="200" max="1500" step="100" value={radius}
-              onChange={(e) => setRadius(Number(e.target.value))} />
-          </label>
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-          </select>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-            <option value="distance">가까운 순</option>
-            <option value="score">모두의 점수 높은 순</option>
-            <option value="taste" disabled={nRated < MIN_RATINGS}>
-              {nRated < MIN_RATINGS ? `내 취향 순 (평가 ${MIN_RATINGS - nRated}개 더 필요)` : "내 취향 순"}
-            </option>
-          </select>
-        </div>
+      <Trend picked={find.kind === "menu" ? find.word : ""} onPick={(word) => {
+        setFind(find.word === word ? { kind: "near" } : { kind: "menu", word });
+        document.getElementById("list")?.scrollIntoView({ behavior: "smooth" });
+      }} />
 
-        <div className="row">
-          <label className="check"><input type="checkbox" checked={noBar} onChange={(e) => setNoBar(e.target.checked)} /> 술집 빼기</label>
-          <label className="check"><input type="checkbox" checked={goodOnly} onChange={(e) => setGoodOnly(e.target.checked)} /> 착한가격만</label>
-        </div>
-      </section>
-
-      <Agent place={place} basket={basket} />
-
-      <form className="row find" onSubmit={(e) => { e.preventDefault(); search(); }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="가게 이름으로 찾기 (비우면 근처 목록)" aria-label="가게 이름" />
-        <button type="submit">찾기</button>
+      <div className="listhead" id="list">
+        <h2>{title}</h2>
+        {find.kind !== "near" && <button type="button" onClick={() => { setFind({ kind: "near" }); setQ(""); }}>근처 다시 보기</button>}
+        {find.kind === "near" && process.env.NEXT_PUBLIC_NAVER_MAP_KEY && rows.length > 0 && (
+          <button type="button" className={showMap ? "on" : ""} aria-pressed={showMap} onClick={() => setShowMap(!showMap)}><PinIcon />지도로 보기</button>
+        )}
+      </div>
+      <form className="search" onSubmit={(e) => { e.preventDefault(); setFind(q.trim() ? { kind: "name", word: q.trim() } : { kind: "near" }); }}>
+        <label className="searchbox"><SearchIcon /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="가게 이름 찾기" aria-label="가게 이름" /></label>
+        <button type="button" onClick={() => setSheet(true)}><FilterIcon />조건{changed > 0 && <b className="dot">{changed}</b>}</button>
       </form>
 
-      <p className="meta tasteline">
-        {nRated < MIN_RATINGS
-          ? `취향 학습 ${nRated}/${MIN_RATINGS} · 먹어 본 가게를 평가하면 내 취향대로 추천해요`
-          : "취향 학습 완료 · 위에서 \"내 취향 순\"을 골라 보세요"}
-      </p>
-      <p className="count">
-        {loading ? "찾는 중..." : rows[0] && rows[0].distance_m == null ? `이름 검색 ${rows.length}곳` : `${place.name} 기준 ${rows.length}곳${rows.length === 100 ? " (가까운 100곳까지)" : ""}`}
-      </p>
       {error && <p className="error">{error}</p>}
+      {find.kind === "near" && showMap && rows.length > 0 && <ShopMap place={place} rows={rows} onPick={(id) => setFocusId({ id })} />}
+      {loading && !rows.length ? <p className="meta">찾는 중...</p> : !rows.length && !error && <p className="meta">찾은 가게가 없어요.</p>}
+      <ShopList rows={rows} basket={basket} focusId={focusId} onRated={() => setVersion(version + 1)} />
 
-      {process.env.NEXT_PUBLIC_NAVER_MAP_KEY && rows.length > 0 && (
-        <button onClick={() => setShowMap(!showMap)}>{showMap ? "지도 닫기" : "지도로 보기"}</button>
+      {sheet && (
+        <Sheet title="어디서, 무엇을?" onClose={() => setSheet(false)}>
+          <h3>위치</h3>
+          <div className="chips">
+            {PLACES.map((p) => <button type="button" key={p.name} className={place.name === p.name ? "on" : ""} aria-pressed={place.name === p.name} onClick={() => setPlace(p)}>{p.name}</button>)}
+            <button type="button" className={place.name === "내 위치" ? "on" : ""} aria-pressed={place.name === "내 위치"} onClick={useMyLocation}>내 위치</button>
+          </div>
+          {error && <p className="error">{error}</p>}
+          <h3>종류</h3>
+          <div className="chips">
+            {CATEGORIES.map((c) => <button type="button" key={c} className={f.category === c ? "on" : ""} aria-pressed={f.category === c} onClick={() => set({ category: c })}>{c}</button>)}
+          </div>
+          <h3>거리</h3>
+          <div className="chips">
+            {[300, 500, 1000, 1500].map((m) => <button type="button" key={m} className={f.radius === m ? "on" : ""} aria-pressed={f.radius === m} onClick={() => set({ radius: m })}>{m < 1000 ? `${m}m` : `${m / 1000}km`}</button>)}
+          </div>
+          <h3>순서</h3>
+          <div className="chips">
+            {[["distance", "가까운 순"], ["score", "점수 높은 순"], ["taste", "내 취향 순"]].map(([key, label]) => (
+              <button type="button" key={key} className={f.sortBy === key ? "on" : ""} aria-pressed={f.sortBy === key} disabled={key === "taste" && nRated < MIN_RATINGS} onClick={() => set({ sortBy: key })}>
+                {label}{key === "taste" && nRated < MIN_RATINGS && ` (평가 ${nRated}/${MIN_RATINGS})`}
+              </button>
+            ))}
+          </div>
+          <div className="chips">
+            <button type="button" className={f.noBar ? "on" : ""} aria-pressed={f.noBar} onClick={() => set({ noBar: !f.noBar })}>술집 빼기</button>
+            <button type="button" className={f.goodOnly ? "on" : ""} aria-pressed={f.goodOnly} onClick={() => set({ goodOnly: !f.goodOnly })}>착한가격만</button>
+          </div>
+          <button type="button" className="main wide" onClick={(e) => e.target.closest("dialog").close()}>{loading ? "찾는 중..." : find.kind === "near" ? `${rows.length}곳 보기` : "닫기"}</button>
+        </Sheet>
       )}
-      {showMap && rows.length > 0 && (
-        <ShopMap place={place} rows={rows} onPick={(id) => document.getElementById(`shop-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
-      )}
-
-      <ul className="cards">
-        {rows.map((r) => <ShopCard key={r.id} r={r} basket={basket} onRated={() => { search(); countMine(); }} />)}
-      </ul>
     </>
   );
 }
 
-// 대화형 추천: 서버의 /api/chat 에이전트에게 요청을 보내고 답을 보여 준다
-function Agent({ place, basket }) {
+// 근처 목록: 조건을 DB 함수에 넘긴다
+function searchNear(place, f) {
+  const filters = {
+    my_lat: place.lat,
+    my_lon: place.lon,
+    radius_m: f.radius,
+    only_category: f.category === "전체" ? null : f.category,
+    exclude_bar: f.noBar,
+    only_good_price: f.goodOnly,
+    max_rows: 100,
+  };
+  return f.sortBy === "taste"
+    ? supabase.rpc("nearby_for_me", { ...filters, my_id: getUserId() })
+    : supabase.rpc("nearby_restaurants", { ...filters, sort_by: f.sortBy });
+}
+
+// 이름이나 메뉴로 찾기: 관악구 전체에서 찾아 가까운 순으로 놓는다
+async function searchWords(place, find) {
+  const clean = (w) => w.replace(/[%_\\,()"*]/g, ""); // 검색 조건에서 특별한 뜻이 있는 글자는 뺀다
+  const words = (find.kind === "menu" ? MENUS[find.word] : [find.word]).map(clean).filter(Boolean);
+  if (!words.length) return { data: [] };
+  const columns = find.kind === "menu" ? ["name", "category_sub"] : ["name"];
+  const { data, error } = await supabase.from("restaurants")
+    .select("id,name,category,category_sub,road_address,lat,lon,years_open,good_price,good_price_menu,good_price_won,is_bar")
+    .or(words.flatMap((w) => columns.map((c) => `${c}.ilike."%${w}%"`)).join(",")).limit(500);
+  const far = (r) => (r.lat == null ? null : Math.round(Math.hypot((r.lat - place.lat) * 111000, (r.lon - place.lon) * 88000)));
+  return { error, data: data?.map((r) => ({ ...r, distance_m: far(r) })).sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 50) };
+}
+
+// 대화형 추천: 서버의 /api/chat 에이전트에게 요청을 보내고 가게 카드로 보여 준다
+const EXAMPLES = ["뜨끈한 국물", "혼밥", "만 원 이하", "분위기 좋은 곳", "술 없이"];
+function Agent({ place, basket, onRated }) {
   const [text, setText] = useState("");
   const [answer, setAnswer] = useState(null);
   const [busy, setBusy] = useState(false);
-  const examples = ["혼밥, 만 원 이하로 든든하게", "2명, 술 말고 분위기 좋은 곳", "비 오는 날 국물 요리"];
 
-  async function ask(e, q) {
+  async function ask(e, example) {
     e?.preventDefault();
-    const message = q ?? text;
-    if (!message.trim()) return;
+    const message = example ?? text;
+    if (!message.trim() || busy) return;
     setText(message);
-    track("ask_ai", { input: examples.includes(message) ? "example" : "typed", location: place.name === "내 위치" ? "gps" : "station" });
+    track("ask_ai", { input: example ? "example" : "typed", location: place.name === "내 위치" ? "gps" : "station" });
     setBusy(true);
     setAnswer(null);
     try {
@@ -207,49 +226,33 @@ function Agent({ place, basket }) {
       setAnswer(result);
       if (result.error) track("ai_error", { reason: res.status === 429 ? "limit" : "error" });
       else track("view_picks", { pick_count: result.picks?.length ?? 0 });
-    } catch (err) {
-      setAnswer({ error: String(err) });
+    } catch {
+      setAnswer({ error: "연결이 끊겼어요. 다시 눌러 주세요." });
     }
     setBusy(false);
   }
 
-  // **굵게** 표시만 간단히 처리 (값은 텍스트로만 넣어서 안전하게)
-  const render = (s) => s.split(/(\*\*[^*]+\*\*)/).map((part, i) =>
-    part.startsWith("**") ? <b key={i}>{part.slice(2, -2)}</b> : part);
-
   return (
-    <section className="agent">
-      <form onSubmit={ask} className="row">
-        <input id="agent-q" value={text} onChange={(e) => setText(e.target.value)}
-          placeholder="오늘 어떤 게 먹고 싶어요? (예: 2명, 만 원 이하, 매운 거)" />
-        <button type="submit" className="on" disabled={busy}>{busy ? "고르는 중..." : "추천받기"}</button>
+    <>
+      <form className="ask" onSubmit={ask}>
+        <label htmlFor="agent-q">지금 어떤 게 당겨요?</label>
+        <input id="agent-q" value={text} onChange={(e) => setText(e.target.value)} placeholder="예: 2명, 만 원 이하, 매운 거" />
+        <button type="submit" className="main wide" disabled={busy}>{busy ? "고르는 중..." : "골라 주세요"}</button>
       </form>
-      <div className="row">
-        {examples.map((q) => <button key={q} type="button" className="chip" onClick={(e) => ask(e, q)}>{q}</button>)}
+      <div className="chips center">
+        {EXAMPLES.map((w) => <button key={w} type="button" disabled={busy} onClick={() => ask(null, w)}>{w}</button>)}
       </div>
-      <p className="ainote">
-        입력한 말은 Google AI로 전달되니 개인정보는 적지 마세요.{answer?.left != null && ` 오늘 ${answer.left}번 더 추천받을 수 있어요.`}
-      </p>
-      {answer?.error && <p className="error">{answer.error}</p>}
-      {answer?.reply && (
-        <div className="answer">
-          {answer.reply.split("\n").map((line, i) => <p key={i}>{render(line)}</p>)}
-          <div className="row">
-            {answer.picks?.map((p) => (
-              <span key={p.id} className="pick">
-                <a className="naver" target="_blank" rel="noreferrer" href={naverShop(p)} onClick={() => track("open_map", { from: "ai" })}>{p.name} 지도</a>
-                <a className="naver blog" target="_blank" rel="noreferrer" href={naverBlog(p.q)} onClick={() => track("open_blog", { from: "ai" })}>후기</a>
-                <button type="button" disabled={basket.full && !basket.has(p.id)} onClick={() => basket.toggle(p)}>{basket.has(p.id) ? "담음" : "후보"}</button>
-              </span>
-            ))}
-          </div>
-          {answer.time && (
-            <p className="source">
-              걸린 시간 {(answer.time.total / 1000).toFixed(1)}초 (AI {answer.time.aiCalls}번 {(answer.time.ai / 1000).toFixed(1)}초, DB {(answer.time.db / 1000).toFixed(1)}초) · 서버 위치 {answer.time.region}
-            </p>
-          )}
-        </div>
-      )}
-    </section>
+      <div aria-live="polite">
+        {answer?.error && <p className="error">{answer.error}</p>}
+        {answer && !answer.error && (
+          <section className="picks">
+            <div className="pickhead"><Bob width={84} mood="joy" /><h2>{answer.picks?.length ? `이 ${["", "한", "두", "세"][answer.picks.length] ?? answer.picks.length} 곳 어때요?` : "못 찾았어요"}</h2></div>
+            <ul className="cards">{answer.picks?.map((p) => <ShopCard key={p.id} r={p} basket={basket} from="ai" reason={p.reason} onRated={onRated} />)}</ul>
+            {answer.reply && <p className="meta">{answer.reply.replace(/\*\*/g, "")}</p>}
+            {answer.picks?.length > 0 && <button type="button" className="more" disabled={busy} onClick={() => ask()}>다시 골라 주세요</button>}
+          </section>
+        )}
+      </div>
+    </>
   );
 }

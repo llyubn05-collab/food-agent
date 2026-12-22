@@ -57,16 +57,17 @@ export default function Report() {
 
   return (
     <>
-      <section className="controls">
-        <div className="row">
+      <div className="pagehead">
+        <h1>내 기록</h1>
+        <div className="month">
           <button onClick={() => setMonth(shift(month, -1))} aria-label="이전 달">‹</button>
           <b>{month.replace("-", "년 ")}월</b>
           <button onClick={() => setMonth(shift(month, 1))} disabled={month >= thisMonth} aria-label="다음 달">›</button>
         </div>
-      </section>
+      </div>
       {error && <p className="error">{error}</p>}
 
-      {data && data.meals === 0 && <p className="count">이 달에는 기록이 없어요. 가게 카드의 "평가하기"로 남기면 여기에 모여요.</p>}
+      {data && data.meals === 0 && <p className="count">이 달에는 기록이 없어요. 가게 카드의 별을 눌러 남겨 보세요.</p>}
       {data && data.meals > 0 && (
         <section className="card report">
           <p className="big">{won(data.total)}</p>

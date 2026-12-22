@@ -1,6 +1,7 @@
 "use client";
 // 화면 아래 고정 막대: 담은 후보로 초대 링크를 만들어 친구에게 보낸다
 import { useState } from "react";
+import { CloseIcon } from "./Icons";
 import { saveParty } from "../lib/basket";
 import { supabase } from "../lib/supabase";
 import { track } from "../lib/track";
@@ -44,10 +45,10 @@ export default function PartyBar({ basket }) {
     <aside className="partybar" aria-label="같이 먹기">
       {link && !shops.length ? (
         <div className="row">
-          <b>초대 링크가 준비됐어요</b>
-          <button className="on" onClick={share}>링크 보내기</button>
+          <b>초대 링크</b>
+          <button className="main" onClick={share}>링크 보내기</button>
           <a href={link}>나도 투표하기</a>
-          <button onClick={() => { setLink(""); setNote(""); }}>닫기</button>
+          <button type="button" className="icon" aria-label="닫기" onClick={() => { setLink(""); setNote(""); }}><CloseIcon /></button>
         </div>
       ) : (
         <form className="row" onSubmit={create}>
@@ -57,7 +58,7 @@ export default function PartyBar({ basket }) {
             ))}
           </span>
           <input value={title} maxLength={30} required onChange={(e) => setTitle(e.target.value)} aria-label="모임 이름" />
-          <button type="submit" className="on" disabled={busy || shops.length < 2}>
+          <button type="submit" className="main" disabled={busy || shops.length < 2}>
             {shops.length < 2 ? "한 곳 더 담아 주세요" : busy ? "만드는 중..." : `${shops.length}곳으로 초대 링크 만들기`}
           </button>
         </form>

@@ -54,7 +54,7 @@ export default function ShopMap({ place, rows, onPick }) {
       <p className="meta mapnote">
         {picked
           ? <><b>{picked.name}</b> · {picked.category_sub || picked.category} <button type="button" onClick={() => onPick(picked.id)}>카드 보기</button></>
-          : "핀을 누르면 가게 이름이 나와요. 같은 건물의 가게는 핀이 겹쳐요."}
+          : "핀을 눌러 보세요."}
       </p>
     </section>
   );

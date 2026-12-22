@@ -6,6 +6,8 @@ export const metadata = {
   description: "관악구 공공데이터로 만든 내 근처 식당 추천",
 };
 
+export const viewport = { themeColor: "#FFD84D" };
+
 export default function RootLayout({ children }) {
   return (
     <html lang="ko">

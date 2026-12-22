@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
-import { naverBlog, naverShop, shopQuery } from "../../../lib/links";
+import { mapLink, naverBlog, shopQuery } from "../../../lib/links";
+import { Bob, Dish, FaceIcon, PenIcon, PinIcon } from "../../../components/Icons";
 import { track } from "../../../lib/track";
 import { getUserId } from "../../../lib/user";
 
@@ -51,7 +52,7 @@ export default function Party() {
   }
 
   if (data === undefined) return <main><p className="count">불러오는 중...</p></main>;
-  if (!data) return <main><h1>모임을 찾을 수 없어요</h1><p>{error || "링크가 잘리지 않았는지 확인해 주세요."}</p><a href="/">첫 화면으로</a></main>;
+  if (!data) return <main className="party"><h1>모임을 찾을 수 없어요</h1><p>{error || "링크가 잘리지 않았는지 확인해 주세요."}</p><a href="/">첫 화면으로</a></main>;
 
   const best = data.shops[0]; // DB가 이미 순위대로 정렬해서 준다
   const tied = data.shops.filter((s) => s.no === best.no && s.yes === best.yes);
@@ -59,17 +60,20 @@ export default function Party() {
   const done = data.shops.every((s) => votes[s.id] != null);
 
   return (
-    <main>
+    <main className="party">
       <header>
         <h1>{data.title}</h1>
-        <p className="sub">{data.voters.length ? `투표한 사람 ${data.voters.length}명: ${data.voters.join(", ")}` : "아직 아무도 투표하지 않았어요"}</p>
+        <p className="sub">{data.voters.length ? `${data.voters.length}명이 투표했어요 · ${data.voters.join(", ")}` : "아직 아무도 투표하지 않았어요"}</p>
       </header>
 
       {data.voters.length > 0 && (
-        <section className="card result">
-          <p className="meta">{tied.length > 1 ? "지금 공동 1위" : "지금 1위"}</p>
-          <p className="big">{tied.map((s) => s.name).join(", ")}</p>
-          <p className="meta">싫어요가 적은 곳을 먼저, 그다음 좋아요가 많은 곳을 골라요.</p>
+        <section className="result">
+          <Bob width={92} mood="joy" />
+          <div>
+            <p>{tied.length > 1 ? "지금 공동 1등" : "지금 1등"}</p>
+            <p className="big">{tied.map((s) => s.name).join(", ")}</p>
+            <p>싫어요 {best.no} · 좋아요 {best.yes}</p>
+          </div>
         </section>
       )}
 
@@ -77,24 +81,26 @@ export default function Party() {
         <ul className="cards">
           {order.map((id) => byId[id]).filter(Boolean).map((s) => (
             <li key={s.id} className="card">
-              <h2>{s.name}</h2>
-              <p className="meta">{s.category_sub || s.category} · {s.road_address?.replace("서울특별시 관악구 ", "")}</p>
+              <div className="shophead">
+                <Dish category={s.category_sub || s.category} size={56} />
+                <div><h3>{s.name}</h3><p className="meta">{s.category_sub || s.category}</p></div>
+              </div>
               <div className="badges">
-                {s.good_price && <span className="badge good">착한가격 {s.good_price_menu} {s.good_price_won?.toLocaleString()}원</span>}
+                {s.good_price && <span className="badge good">{s.good_price_menu} {s.good_price_won?.toLocaleString()}원</span>}
                 {s.is_bar && <span className="badge">술집</span>}
               </div>
               {data.open && (
                 <div className="row vote" role="group" aria-label={`${s.name} 투표`}>
                   {CHOICES.map(([value, label]) => (
                     <button type="button" key={value} className={votes[s.id] === value ? "on" : ""} aria-pressed={votes[s.id] === value}
-                      onClick={() => { setVotes({ ...votes, [s.id]: value }); setSaved(false); }}>{label}</button>
+                      onClick={() => { setVotes({ ...votes, [s.id]: value }); setSaved(false); }}><FaceIcon value={value} />{label}</button>
                   ))}
                 </div>
               )}
               <p className="score">좋아요 {s.yes} · 괜찮아요 {s.ok} · 싫어요 {s.no}</p>
               <div className="actions">
-                <a href={naverShop(s)} onClick={() => track("open_map", { from: "party" })} target="_blank" rel="noreferrer">네이버지도</a>
-                <a className="blog" href={naverBlog(shopQuery(s))} onClick={() => track("open_blog", { from: "party" })} target="_blank" rel="noreferrer">블로그 후기</a>
+                <a className="btn" href={mapLink(s)} onClick={() => track("open_map", { from: "party" })} target="_blank" rel="noreferrer"><PinIcon />지도</a>
+                <a className="btn" href={naverBlog(shopQuery(s))} onClick={() => track("open_blog", { from: "party" })} target="_blank" rel="noreferrer"><PenIcon />블로그</a>
               </div>
             </li>
           ))}
@@ -103,13 +109,13 @@ export default function Party() {
         {data.open ? (
           <div className="row find">
             <input value={name} maxLength={12} required onChange={(e) => { setName(e.target.value); setSaved(false); }} placeholder="별명 (12자까지)" aria-label="별명" />
-            <button type="submit" className="on" disabled={!done || !name.trim() || saving}>
+            <button type="submit" className="main" disabled={!done || !name.trim() || saving}>
               {saving ? "저장 중..." : saved ? "투표했어요" : done ? "투표하기" : "모든 가게를 골라 주세요"}
             </button>
           </div>
         ) : <p className="count">투표가 끝난 모임이에요. (만든 지 7일)</p>}
       </form>
-      <p className="source">별명과 투표 결과는 이 링크를 아는 사람만 볼 수 있어요. 출처: 서울시, 소상공인시장진흥공단, 행정안전부</p>
+      <p className="source">별명과 투표는 이 링크를 아는 사람만 볼 수 있어요.</p>
       <a href="/">나도 근처 식당 찾기</a>
     </main>
   );
