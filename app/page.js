@@ -50,7 +50,7 @@ export default function Home() {
         <Prefs first={asking === "first"} value={prefs} onSaved={setPrefs}
           onClose={() => { // 고르지 않고 닫아도 다음에 다시 묻지 않는다
             setAsking("");
-            if (!prefs) { const none = { foods: [], matters: [] }; setPrefs(none); savePrefs(none); }
+            if (!prefs) { const none = { foods: [], cafes: [], matters: [] }; setPrefs(none); savePrefs(none); }
           }} />
       )}
       <div className="dock">
@@ -288,7 +288,7 @@ function Agent({ place, basket, prefs, onRated }) {
         {EXAMPLES.map((w) => <button key={w} type="button" disabled={busy} onClick={() => ask(null, w)}>{w}</button>)}
       </div>
       <div aria-live="polite">
-        {busy && <Waiting text={text} />}
+        {busy && <Waiting text={text} prefs={prefs} />}
         {answer?.error && <p className="error">{answer.error}</p>}
         {answer && !answer.error && (
           <section className="picks">

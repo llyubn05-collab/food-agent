@@ -2,7 +2,7 @@
 // 이 파일은 서버(Vercel)에서만 실행돼요. API 키는 브라우저로 절대 나가지 않아요.
 import OpenAI from "openai";
 import { askReviews, stationOf } from "../../../lib/reviews";
-import { needsReviews, scoredTopics } from "../../../lib/route";
+import { kindFromWords, scoredTopics, wantsSearch } from "../../../lib/route";
 import { supabase } from "../../../lib/supabase";
 import { verdictText } from "../../../lib/notes";
 import { addMyScore } from "../../../lib/scores";
@@ -95,16 +95,6 @@ const EMPTY = /연수|기록하고|점수를 찾|평가가 없|점수가 없|정
 function cleanReason(reason, shop, text) {
   const known = facts(shop, text);
   return !reason || EMPTY.test(reason) ? known.slice(0, 2).join(" ") : reason;
-}
-
-// 말에 종류가 분명히 드러나면 AI의 판단보다 먼저 쓴다. 두 가지가 섞였거나 없으면 AI가 정한다
-function kindFromWords(text) {
-  const t = text.replace(/술\s*(말고|없이|빼고|안)/g, "");
-  const cafe = /카페|커피|디저트|케이크|카공|빵/.test(t);
-  const meal = /밥|식사|점심|저녁|아침|국물|한 끼|고기|면 /.test(t);
-  const bar = /술|맥주|소주|안주|와인|2차/.test(t);
-  if (cafe + meal + bar !== 1) return null;
-  return cafe ? "cafe" : meal ? "meal" : "bar";
 }
 
 // 도구를 실제로 실행하는 부분: Supabase의 SQL 함수를 부른다
@@ -291,7 +281,9 @@ export async function POST(req) {
 
   // 분위기, 서비스, 주차처럼 다녀온 사람만 아는 것: 우리 이용자 평가가 충분하면 그걸로 고르고,
   // 부족하면 AI가 구글 지도 후기와 웹 글을 찾아본다. 그것도 안 되면 아래에서 우리 데이터로 고른다
-  if (needsReviews(message)) {
+  const likesOf = cleanPrefs(prefs);
+  const search = wantsSearch(message, likesOf);
+  if (search) {
     const t = Date.now();
     const old = Array.isArray(seen) ? seen.filter(Number.isInteger).slice(0, 50) : [];
     const picks = await pickByRatings(place, { id: myId, kind: kindFromWords(message), text: message }, new Set(old));
@@ -301,7 +293,7 @@ export async function POST(req) {
     // 카페를 물었으면 카페만, 아니면 카페를 뺀 곳에서. 어디에나 있는 프랜차이즈는 빼고 가까운 500곳만 보낸다 (글자 수 = 비용)
     const cafe = kindFromWords(message) === "cafe";
     const rows = near.filter((r) => !isGhost(r) && !isChain(r) && (kindOf(r) === "cafe") === cafe).slice(0, 500);
-    const found = await askReviews(station, message, rows, skip?.map((r) => r.name));
+    const found = await askReviews(station, cafe && likesOf.cafes.length ? `${message} (평소 좋아하는 카페: ${likesOf.cafes.join(", ")}. 말한 조건이 먼저야)` : message, rows, skip?.map((r) => r.name));
     if (found) {
       const byId = new Map(rows.map((r) => [r.id, r]));
       const picks = await addMyScore(supabase, found.items.map((x) => byId.get(x.id)).filter(Boolean), myId);
@@ -315,9 +307,9 @@ export async function POST(req) {
     myId ? supabase.rpc("my_taste", { my_id: String(myId) }) : { data: null },
   ]);
   const taste = tasteText(mine.data);
-  const me = { id: myId, prefs: cleanPrefs(prefs), kind: kindFromWords(message), text: message };
+  const me = { id: myId, prefs: likesOf, kind: kindFromWords(message), text: message };
   // 좋아하는 음식은 후보 점수에 이미 들어 있어서 AI에는 보내지 않는다 (보내면 그것만 고른다)
-  const likes = me.prefs.matters.length ? `[중요한 점: ${me.prefs.matters.join(", ")}]` : "";
+  const likes = me.kind !== "cafe" && me.prefs.matters.length ? `[중요한 점: ${me.prefs.matters.join(", ")}]` : "";
   const messages = [
     { role: "system", content: SYSTEM },
     { role: "user", content: `[기준 위치: ${place.name}] [지금: ${contextText(ctx)}]${likes ? ` ${likes}` : ""}${taste ? ` [내 취향: ${taste}]` : ""}\n${message}` },
@@ -363,7 +355,7 @@ export async function POST(req) {
         const ids = [...new Set([...raw.matchAll(/\[#(\d+)\]/g)].map((m) => Number(m[1])))];
         const { reasons, note } = splitReply(raw);
         const picks = ids.filter((id) => names.has(id)).map((id) => ({ ...names.get(id), reason: cleanReason(reasons[id], names.get(id), message) }));
-        const reply = picks.length ? (needsReviews(message) ? NOT_CHECKED : note.split("\n").filter((line) => !line.includes("분위기 평가")).join("\n")) : raw.replace(/\s*\[#\d+\]/g, ""); // 가게는 카드로 보여 주니 나머지 말만 남긴다
+        const reply = picks.length ? (search ? NOT_CHECKED : note.split("\n").filter((line) => !line.includes("분위기 평가")).join("\n")) : raw.replace(/\s*\[#\d+\]/g, ""); // 가게는 카드로 보여 주니 나머지 말만 남긴다
         return Response.json({ reply, picks, left: limitError ? null : left, time: { ...time, total: Date.now() - t0, region: process.env.VERCEL_REGION ?? "local" } });
       }
 
@@ -389,7 +381,7 @@ export async function POST(req) {
     if (e instanceof OpenAI.APIConnectionError || e.status) {
       console.log("AI 대신 직접 고름:", e.status ?? e.name, Date.now() - t0);
       const picks = first.slice(0, 3).map(({ card }) => ({ ...card, reason: facts(card, message)[0] ?? "" }));
-      if (picks.length) return Response.json({ picks, reply: needsReviews(message) ? NOT_CHECKED : "AI가 바빠서 조건에 맞는 순서로 골랐어요.", left: limitError ? null : left, why: e.status ?? e.name });
+      if (picks.length) return Response.json({ picks, reply: search ? NOT_CHECKED : "AI가 바빠서 조건에 맞는 순서로 골랐어요.", left: limitError ? null : left, why: e.status ?? e.name });
       return Response.json({ error: "지금은 AI가 바빠요. 잠시 뒤에 다시 눌러 주세요." }, { status: 503 });
     }
     return Response.json({ error: e.message }, { status: 500 });

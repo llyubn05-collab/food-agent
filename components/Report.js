@@ -75,7 +75,7 @@ export default function Report({ prefs, onPrefs }) {
       {view === "saved" && (
         <>
           <section className="card taste">
-            <div><h2>내 취향</h2><p className="meta">{[...(prefs?.foods ?? []), ...(prefs?.matters ?? [])].join(" · ") || "아직 안 골랐어요"}</p></div>
+            <div><h2>내 취향</h2><p className="meta">{[...(prefs?.foods ?? []), ...(prefs?.cafes ?? []).map((c) => c.replace(/ 곳$/, " 카페")), ...(prefs?.matters ?? [])].join(" · ") || "아직 안 골랐어요"}</p></div>
             <button type="button" onClick={onPrefs}>고치기</button>
           </section>
           <Saved key={`${version}${userId}`} />
