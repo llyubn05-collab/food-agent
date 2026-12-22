@@ -24,7 +24,7 @@ export default function Photos({ name, label, photos, shop }) {
           </a>
         ))}
       </div>
-      <a className="credit" href={naverImage(shopQuery({ ...shop, name }))} target="_blank" rel="noreferrer">{items[0].review ? "네이버 블로그 사진 · 이미지 검색" : "네이버 이미지 검색"}</a>
+      <a className="credit" href={naverImage(shopQuery({ ...shop, name }))} target="_blank" rel="noreferrer">{items[0].review ? "네이버 블로그·클립 사진" : "네이버 이미지 검색"}</a>
     </div>
   );
 }

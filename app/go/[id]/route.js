@@ -1,8 +1,8 @@
 // 지도 버튼: 네이버에 등록된 이름을 확인한 뒤 그 이름으로 네이버지도를 연다
 // 신고된 이름과 네이버의 이름이 다르거나 같은 이름이 여러 곳이면 이름만으로는 못 찾기 때문이다
 import { supabase } from "../../../lib/supabase";
-import { naverMap, shopName } from "../../../lib/links";
-import { findShop, hasNaver, matchShop } from "../../../lib/naver";
+import { naverMap, shopName, shopQuery } from "../../../lib/links";
+import { findShop, hasNaver, matchShop, naverSearch } from "../../../lib/naver";
 
 export async function GET(req, { params }) {
   const shop = await findShop(supabase, (await params).id);
@@ -17,6 +17,9 @@ export async function GET(req, { params }) {
       else word = shop.road_address?.match(/관악구 \S+ [\d-]+/)?.[0] ?? word; // 네이버에 없는 가게는 주소로 위치를 보여 준다
     } catch { found = "error"; }
   }
-  if (req.nextUrl?.searchParams.has("why")) return Response.json({ name: shop.name, road: shop.road_address, found, word, seen });
+  if (req.nextUrl?.searchParams.has("why")) {
+    const { items = [] } = await naverSearch("image", { display: 60, query: shopQuery(shop) }).catch(() => ({}));
+    return Response.json({ name: shop.name, road: shop.road_address, found, word, seen, images: items.map((x) => `${new URL(x.link).host} ${x.title}`) });
+  }
   return new Response(null, { status: 302, headers: { Location: naverMap(word), "Cache-Control": "no-store", "X-Naver-Match": found } });
 }
