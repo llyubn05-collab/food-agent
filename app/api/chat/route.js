@@ -9,7 +9,7 @@ import { addMyScore } from "../../../lib/scores";
 import { isChain } from "../../../lib/chains";
 import { isFoodPath, isGhost } from "../../../lib/ghost";
 import { hasNaver, matchShop } from "../../../lib/naver";
-import { FOODS, cleanPrefs, isFood, kindOf, labelOf } from "../../../lib/kinds";
+import { CAFES, FOODS, cleanPrefs, isFood, kindOf, labelOf } from "../../../lib/kinds";
 import { tasteText } from "../../../lib/taste";
 import { contextText, getContext } from "../../../lib/context";
 
@@ -293,7 +293,7 @@ export async function POST(req) {
     // 카페를 물었으면 카페만, 아니면 카페를 뺀 곳에서. 어디에나 있는 프랜차이즈는 빼고 가까운 500곳만 보낸다 (글자 수 = 비용)
     const cafe = kindFromWords(message) === "cafe";
     const rows = near.filter((r) => !isGhost(r) && !isChain(r) && (kindOf(r) === "cafe") === cafe).slice(0, 500);
-    const found = await askReviews(station, cafe && likesOf.cafes.length ? `${message} (평소 좋아하는 카페: ${likesOf.cafes.join(", ")}. 말한 조건이 먼저야)` : message, rows, skip?.map((r) => r.name));
+    const found = await askReviews(station, cafe && likesOf.cafes.length ? `${message} (카페에 주로 가는 까닭: ${likesOf.cafes.map((c) => `${c}, ${CAFES[c]}`).join(" / ")}. 말한 조건이 먼저야)` : message, rows, skip?.map((r) => r.name));
     if (found) {
       const byId = new Map(rows.map((r) => [r.id, r]));
       const picks = await addMyScore(supabase, found.items.map((x) => byId.get(x.id)).filter(Boolean), myId);
