@@ -24,6 +24,7 @@ import { TYPES, likeBonus, typeOf } from "../lib/kinds";
 import { PLACES } from "../lib/places";
 import { forgetPrefs, loadPrefs, savePrefs } from "../lib/prefs";
 import { MIN_RATINGS } from "../lib/taste";
+import { flat, loose, nameToFind } from "../lib/notes";
 import { addMyScore } from "../lib/scores";
 import { track } from "../lib/track";
 import { codeIn, getUserId, setUserId } from "../lib/user";
@@ -246,15 +247,17 @@ async function searchNear(place, f, prefs) {
 
 // 이름이나 메뉴로 찾기: 관악구 전체에서 찾아 가까운 순으로 놓는다
 async function searchWords(place, find) {
+  const name = find.kind === "name" ? nameToFind(find.word) : ""; // 띄어쓰기가 달라도 찾는다 (멜로우스트리트 = 멜로우 스트리트)
   const clean = (w) => w.replace(/[%_\\,()"*]/g, ""); // 검색 조건에서 특별한 뜻이 있는 글자는 뺀다
-  const words = (find.kind === "menu" ? MENUS[find.word] : [find.word]).map(clean).filter(Boolean);
+  const words = (find.kind === "menu" ? MENUS[find.word] : [name]).map(clean).filter(Boolean);
   if (!words.length) return { data: [] };
   const columns = find.kind === "menu" ? ["name", "category_sub"] : ["name"];
   const { data, error } = await supabase.from("restaurants")
     .select("id,name,category,category_sub,road_address,lat,lon,years_open,good_price,good_price_menu,good_price_won,is_bar")
-    .or(words.flatMap((w) => columns.map((c) => `${c}.ilike."%${w}%"`)).join(",")).limit(500);
+    .or(words.flatMap((w) => columns.map((c) => `${c}.ilike."${name ? loose(w) : `%${w}%`}"`)).join(",")).limit(500);
   const far = (r) => (r.lat == null ? null : Math.round(Math.hypot((r.lat - place.lat) * 111000, (r.lon - place.lon) * 88000)));
-  const near = data?.map((r) => ({ ...r, distance_m: far(r) })).sort((a, b) => (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 50);
+  const full = flat(find.word); // 적은 이름 그대로인 곳을 먼저, 그다음은 가까운 순
+  const near = data?.filter((r) => !name || flat(r.name).includes(name)).map((r) => ({ ...r, distance_m: far(r) })).sort((a, b) => (name ? (flat(b.name) === full) - (flat(a.name) === full) : 0) || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9)).slice(0, 50);
   if (!near?.length) return { error, data: near };
   const { data: sums } = await supabase.from("rating_summary").select("restaurant_id,n_ratings,overall").in("restaurant_id", near.map((r) => r.id)); // 모두의 평균 점수
   const sumOf = new Map((sums ?? []).map((s) => [s.restaurant_id, s]));
