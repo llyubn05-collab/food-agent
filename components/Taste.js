@@ -16,7 +16,7 @@ export default function Taste({ userId }) {
   const left = MIN_RATINGS - t.n;
   return (
     <section className="card report">
-      <h2>내 취향</h2>
+      <h2>업종별 취향</h2>
       <p className="meta">
         {left > 0
           ? `지금까지 ${t.n}개 기록했어요. ${left}개 더 남기면 추천에 반영돼요.`

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import NewShops from "../components/NewShops";
+import Popular from "../components/Popular";
+import Prefs from "../components/Prefs";
 import PartyBar from "../components/PartyBar";
 import Report from "../components/Report";
 import Sheet from "../components/Sheet";
@@ -14,6 +16,8 @@ import Trend from "../components/Trend";
 import { Bob, BookIcon, FilterIcon, ForkIcon, PeopleIcon, PinIcon, SearchIcon, StoreIcon } from "../components/Icons";
 import { useBasket } from "../lib/basket";
 import { MENUS } from "../lib/menus";
+import { likeBonus } from "../lib/kinds";
+import { loadPrefs, savePrefs } from "../lib/prefs";
 import { MIN_RATINGS } from "../lib/taste";
 import { addMyScore } from "../lib/scores";
 import { track } from "../lib/track";
@@ -34,15 +38,25 @@ export default function Home() {
   const [tab, setTab] = useState("find");
   const [place, setPlace] = useState(PLACES[0]);
   const basket = useBasket(); // 같이 먹기 후보
+  const [prefs, setPrefs] = useState(null); // 내 취향. 아직 안 골랐으면 null
+  const [asking, setAsking] = useState(""); // 취향 창: first 처음 왔을 때 / edit 고칠 때
+  useEffect(() => { loadPrefs().then((p) => { setPrefs(p); if (!p) setAsking("first"); }); }, []);
   const go = (key) => { setTab(key); track("view_tab", { tab: key }); scrollTo(0, 0); };
 
   return (
     <main>
-      {tab === "find" && <Find basket={basket} place={place} setPlace={setPlace} />}
+      {tab === "find" && <Find basket={basket} place={place} setPlace={setPlace} prefs={prefs} />}
       {tab === "together" && <Together basket={basket} onFind={() => go("find")} />}
       {tab === "new" && <NewShops basket={basket} />}
-      {tab === "report" && <Report />}
+      {tab === "report" && <Report prefs={prefs} onPrefs={() => setAsking("edit")} />}
       <p className="foot"><a href="/about">이용 안내</a><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">날씨 Open-Meteo.com</a></p>
+      {asking && (
+        <Prefs first={asking === "first"} value={prefs} onSaved={setPrefs}
+          onClose={() => { // 고르지 않고 닫아도 다음에 다시 묻지 않는다
+            setAsking("");
+            if (!prefs) { const none = { foods: [], matters: [] }; setPrefs(none); savePrefs(none); }
+          }} />
+      )}
       <div className="dock">
         <PartyBar basket={basket} />
         <nav aria-label="메뉴">
@@ -55,7 +69,7 @@ export default function Home() {
   );
 }
 
-function Find({ basket, place, setPlace }) {
+function Find({ basket, place, setPlace, prefs }) {
   const [now, setNow] = useState(""); // 지금 시간과 날씨
   const [f, setF] = useState(START); // 조건
   const [sheet, setSheet] = useState(false); // 조건 창
@@ -81,7 +95,7 @@ function Find({ basket, place, setPlace }) {
     let live = true;
     setLoading(true);
     setError("");
-    (find.kind === "near" ? searchNear(place, f) : searchWords(place, find)).then(async ({ data, error }) => {
+    (find.kind === "near" ? searchNear(place, f, prefs) : searchWords(place, find)).then(async ({ data, error }) => {
       const rows = await addMyScore(supabase, data, getUserId());
       if (!live) return;
       if (error) setError(error.message);
@@ -89,7 +103,7 @@ function Find({ basket, place, setPlace }) {
       setLoading(false);
     });
     return () => { live = false; };
-  }, [place, f, find, version]);
+  }, [place, f, find, version, prefs]);
 
   // 브라우저 위치 권한으로 현재 좌표 받기 (좌표는 DB에 저장하지 않음)
   function useMyLocation() {
@@ -99,6 +113,7 @@ function Find({ basket, place, setPlace }) {
       () => setError("위치 권한이 없어요. 역을 골라 주세요.")
     );
   }
+  const canTaste = nRated >= MIN_RATINGS || prefs?.foods.length > 0; // 취향을 고르거나 기록이 쌓이면 열린다
   const set = (change) => { setF({ ...f, ...change }); setFind({ kind: "near" }); };
   const changed = ["category", "noBar", "goodOnly", "sortBy", "radius"].filter((k) => f[k] !== START[k]).length;
   const title = find.kind === "near" ? `${place.name} 근처` : `${find.word} 가게`;
@@ -113,10 +128,15 @@ function Find({ basket, place, setPlace }) {
         <h1>오늘 뭐 먹지?</h1>
         <Bob width={190} />
       </div>
-      <Agent place={place} basket={basket} onRated={() => setVersion(version + 1)} />
+      <Agent place={place} basket={basket} prefs={prefs} onRated={() => setVersion(version + 1)} />
 
       <Trend picked={find.kind === "menu" ? find.word : ""} onPick={(word) => {
         setFind(find.word === word ? { kind: "near" } : { kind: "menu", word });
+        document.getElementById("list")?.scrollIntoView({ behavior: "smooth" });
+      }} />
+
+      <Popular onPick={(r) => {
+        setFind({ kind: "name", word: r.name });
         document.getElementById("list")?.scrollIntoView({ behavior: "smooth" });
       }} />
 
@@ -156,8 +176,8 @@ function Find({ basket, place, setPlace }) {
           <h3>순서</h3>
           <div className="chips">
             {[["distance", "가까운 순"], ["score", "점수 높은 순"], ["taste", "내 취향 순"]].map(([key, label]) => (
-              <button type="button" key={key} className={f.sortBy === key ? "on" : ""} aria-pressed={f.sortBy === key} disabled={key === "taste" && nRated < MIN_RATINGS} onClick={() => set({ sortBy: key })}>
-                {label}{key === "taste" && nRated < MIN_RATINGS && ` (평가 ${nRated}/${MIN_RATINGS})`}
+              <button type="button" key={key} className={f.sortBy === key ? "on" : ""} aria-pressed={f.sortBy === key} disabled={key === "taste" && !canTaste} onClick={() => set({ sortBy: key })}>
+                {label}{key === "taste" && !canTaste && ` (기록 ${nRated}/${MIN_RATINGS})`}
               </button>
             ))}
           </div>
@@ -173,7 +193,7 @@ function Find({ basket, place, setPlace }) {
 }
 
 // 근처 목록: 조건을 DB 함수에 넘긴다
-function searchNear(place, f) {
+async function searchNear(place, f, prefs) {
   const filters = {
     my_lat: place.lat,
     my_lon: place.lon,
@@ -183,9 +203,13 @@ function searchNear(place, f) {
     only_good_price: f.goodOnly,
     max_rows: 100,
   };
-  return f.sortBy === "taste"
-    ? supabase.rpc("nearby_for_me", { ...filters, my_id: getUserId() })
-    : supabase.rpc("nearby_restaurants", { ...filters, sort_by: f.sortBy });
+  if (f.sortBy !== "taste") return supabase.rpc("nearby_restaurants", { ...filters, sort_by: f.sortBy });
+  // 기록으로 계산한 예상 점수에 직접 고른 취향을 더하고, 1km마다 0.5점을 뺀 순서로 놓는다
+  const { data, error } = await supabase.rpc("nearby_for_me", { ...filters, max_rows: 1000, my_id: getUserId() });
+  const foods = prefs?.foods ?? [];
+  const rows = data?.map((r) => ({ ...r, expected: Number(r.expected) + likeBonus(r, foods) }))
+    .sort((a, b) => b.expected - b.distance_m / 2000 - (a.expected - a.distance_m / 2000)).slice(0, 100);
+  return { data: rows, error };
 }
 
 // 이름이나 메뉴로 찾기: 관악구 전체에서 찾아 가까운 순으로 놓는다
@@ -203,7 +227,7 @@ async function searchWords(place, find) {
 
 // 대화형 추천: 서버의 /api/chat 에이전트에게 요청을 보내고 가게 카드로 보여 준다
 const EXAMPLES = ["뜨끈한 국물", "혼밥", "만 원 이하", "분위기 좋은 곳", "술 없이"];
-function Agent({ place, basket, onRated }) {
+function Agent({ place, basket, prefs, onRated }) {
   const [text, setText] = useState("");
   const [answer, setAnswer] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -220,7 +244,7 @@ function Agent({ place, basket, onRated }) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, place, myId: getUserId() }),
+        body: JSON.stringify({ message, place, myId: getUserId(), prefs }),
       });
       const result = await res.json();
       setAnswer(result);

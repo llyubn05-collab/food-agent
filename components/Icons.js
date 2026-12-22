@@ -16,7 +16,7 @@ export const SearchIcon = () => <Icon size={20}><circle cx="11" cy="11" r="6.5" 
 export const FilterIcon = () => <Icon size={20}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Icon>;
 
 const MOUTH = { 1: "M9 14q3 4 6 0", 0: "M9 15h6", [-1]: "M9 16q3-3 6 0" };
-export const FaceIcon = ({ value }) => <Icon size={20}><circle cx="12" cy="12" r="9" /><path d="M9 9.500v.5M15 9.500v.5" /><path d={MOUTH[value]} /></Icon>;
+export const FaceIcon = ({ value, size = 20 }) => <Icon size={size}><circle cx="12" cy="12" r="9" /><path d="M9 9.500v.5M15 9.500v.5" /><path d={MOUTH[value]} /></Icon>;
 
 const INK = "#3A2B17";
 // mood: happy(기본) / joy(활짝 웃음)

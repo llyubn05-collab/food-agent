@@ -5,8 +5,9 @@ import BlogPosts from "./BlogPosts";
 import Photos from "./Photos";
 import RatingForm from "./RatingForm";
 import Sheet from "./Sheet";
-import { CheckIcon, PenIcon, PinIcon, PlusIcon, StarIcon } from "./Icons";
+import { CheckIcon, FaceIcon, PenIcon, PinIcon, PlusIcon, StarIcon } from "./Icons";
 import { track } from "../lib/track";
+import { pickShop, verdictText } from "../lib/notes";
 import { mapLink, naverBlog, shopQuery } from "../lib/links";
 
 export default function ShopCard({ r, basket, onRated, from = "list", reason }) {
@@ -24,21 +25,22 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason }) 
       </div>
       <p className="meta">{r.category_sub || r.category}{r.distance_m != null && ` · ${r.distance_m}m`}{r.years_open >= 5 && ` · ${Math.floor(r.years_open)}년째`}</p>
       {reason && <p className="reason">{reason}</p>}
-      {(r.good_price || r.is_bar || r.my_score != null || r.expected != null) && (
+      {r.my_memo && <p className="reason meta">{r.my_memo}</p>}
+      {(r.good_price || r.is_bar || r.my_verdict != null || r.my_score != null) && (
         <div className="badges">
+          {r.my_verdict != null && <span className="badge good">{verdictText(r.my_verdict)}</span>}
           {r.good_price && <span className="badge good">{r.good_price_menu} {r.good_price_won?.toLocaleString()}원</span>}
           {r.is_bar && <span className="badge">술집</span>}
           {r.my_score != null && <span className="badge">내 점수 {r.my_score}</span>}
-          {r.expected != null && <span className="badge">내 예상 {r.expected}</span>}
         </div>
       )}
 
       <div className="actions">
-        <a className="btn main" href={mapLink(r)} target="_blank" rel="noreferrer" onClick={() => track("open_map", { from })}><PinIcon />지도</a>
+        <a className="btn main" href={mapLink(r)} target="_blank" rel="noreferrer" onClick={() => { track("open_map", { from }); pickShop(r.id); }}><PinIcon />지도</a>
         {inline
           ? <button type="button" onClick={() => { openBlog(); setOpen("blog"); }}><PenIcon />블로그</button>
           : <a className="btn" href={naverBlog(shopQuery(r))} target="_blank" rel="noreferrer" onClick={openBlog}><PenIcon />블로그</a>}
-        <button type="button" className="icon" aria-label={`${r.name} 평가하기`} title="평가하기" onClick={() => setOpen("rate")}><StarIcon /></button>
+        <button type="button" className={`icon${r.my_verdict != null ? " on" : ""}`} aria-label={`${r.name} 또가자 기록`} title="또가자 기록" onClick={() => setOpen("rate")}><FaceIcon value={r.my_verdict ?? 1} /></button>
         {basket && (
           <button type="button" className={`icon${picked ? " on" : ""}`} aria-pressed={picked} aria-label={`${r.name} 같이 먹기 후보`} title="같이 먹기 후보"
             disabled={basket.full && !picked} onClick={() => basket.toggle(r)}>{picked ? <CheckIcon /> : <PlusIcon />}</button>
@@ -46,7 +48,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason }) 
       </div>
 
       {open === "blog" && <Sheet title={r.name} onClose={() => setOpen("")}><BlogPosts r={r} /></Sheet>}
-      {open === "rate" && <Sheet title={r.name} onClose={() => setOpen("")}><RatingForm restaurantId={r.id} onDone={() => { setOpen(""); onRated?.(); }} /></Sheet>}
+      {open === "rate" && <Sheet title={r.name} onClose={() => setOpen("")}><RatingForm shop={r} onDone={() => { setOpen(""); onRated?.(); }} /></Sheet>}
     </li>
   );
 }

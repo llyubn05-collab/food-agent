@@ -2,7 +2,9 @@
 // 월간 리포트: DB 함수 monthly_report가 집계한 결과를 보여 준다
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import Saved from "./Saved";
 import Taste from "./Taste";
+import { forgetPrefs } from "../lib/prefs";
 import { getUserId, setUserId, todayKST } from "../lib/user";
 
 const won = (n) => `${Number(n ?? 0).toLocaleString()}원`;
@@ -11,7 +13,8 @@ const shift = (month, n) => {
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
 };
 
-export default function Report() {
+export default function Report({ prefs, onPrefs }) {
+  const [view, setView] = useState("saved"); // saved 저장한 곳 / month 월간 식비
   const thisMonth = todayKST().slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
   const [data, setData] = useState(null);
@@ -44,11 +47,11 @@ export default function Report() {
     const { error } = await supabase.rpc("delete_my_data", { my_id: getUserId() });
     setSure(false);
     setNote(error ? error.message : "내 기록을 모두 지웠어요.");
-    if (!error) { load(); setVersion(version + 1); }
+    if (!error) { forgetPrefs(); load(); setVersion(version + 1); }
   }
   function useCode(e) {
     e.preventDefault();
-    if (setUserId(code)) { setCode(""); setNote("이 기기에 연결했어요."); setUser(getUserId()); load(); }
+    if (setUserId(code)) { setCode(""); forgetPrefs(); setNote("이 기기에 연결했어요. 취향은 화면을 새로 열면 바뀌어요."); setUser(getUserId()); load(); }
     else setNote("코드 형식이 맞지 않아요.");
   }
 
@@ -59,15 +62,29 @@ export default function Report() {
     <>
       <div className="pagehead">
         <h1>내 기록</h1>
-        <div className="month">
+        {view === "month" && <div className="month">
           <button onClick={() => setMonth(shift(month, -1))} aria-label="이전 달">‹</button>
           <b>{month.replace("-", "년 ")}월</b>
           <button onClick={() => setMonth(shift(month, 1))} disabled={month >= thisMonth} aria-label="다음 달">›</button>
-        </div>
+        </div>}
       </div>
+      <div className="seg" role="group" aria-label="기록 보기">
+        <button type="button" className={view === "saved" ? "on" : ""} aria-pressed={view === "saved"} onClick={() => setView("saved")}>저장한 곳</button>
+        <button type="button" className={view === "month" ? "on" : ""} aria-pressed={view === "month"} onClick={() => setView("month")}>월간 식비</button>
+      </div>
+      {view === "saved" && (
+        <>
+          <section className="card taste">
+            <div><h2>내 취향</h2><p className="meta">{[...(prefs?.foods ?? []), ...(prefs?.matters ?? [])].join(" · ") || "아직 안 골랐어요"}</p></div>
+            <button type="button" onClick={onPrefs}>고치기</button>
+          </section>
+          <Saved key={`${version}${userId}`} />
+        </>
+      )}
+      {view === "month" && <>
       {error && <p className="error">{error}</p>}
 
-      {data && data.meals === 0 && <p className="count">이 달에는 기록이 없어요. 가게 카드의 별을 눌러 남겨 보세요.</p>}
+      {data && data.meals === 0 && <p className="count">이 달에는 기록이 없어요. 가게 기록에서 "점수와 가격도 남기기"를 누르면 모여요.</p>}
       {data && data.meals > 0 && (
         <section className="card report">
           <p className="big">{won(data.total)}</p>
@@ -100,6 +117,7 @@ export default function Report() {
       )}
 
       {userId && <Taste key={version} userId={userId} />}
+      </>}
 
       <details className="card">
         <summary>내 기록 관리</summary>
