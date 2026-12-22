@@ -237,7 +237,7 @@ export async function POST(req) {
     if (e instanceof OpenAI.APIConnectionError || e.status) {
       console.log("AI 대신 직접 고름:", e.status ?? e.name, Date.now() - t0);
       const picks = await pickWithoutAI(place, me).catch(() => []);
-      if (picks.length) return Response.json({ picks, reply: "AI가 바빠서 가까운 곳으로 골랐어요. 다시 누르면 AI가 골라 줘요.", left: limitError ? null : left });
+      if (picks.length) return Response.json({ picks, reply: "AI가 바빠서 가까운 곳으로 골랐어요. 다시 누르면 AI가 골라 줘요.", left: limitError ? null : left, why: e.status ?? e.name });
       return Response.json({ error: "지금은 AI가 바빠요. 잠시 뒤에 다시 눌러 주세요." }, { status: 503 });
     }
     return Response.json({ error: e.message }, { status: 500 });
