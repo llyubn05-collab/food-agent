@@ -290,7 +290,7 @@ export async function POST(req) {
     const found = await askReviews(place, message);
     if (found) {
       const { data: near } = await supabase.rpc("nearby_restaurants", { my_lat: place.lat, my_lon: place.lon, radius_m: 1500, only_good_price: false, max_rows: 3000, sort_by: "distance" });
-      const picks = await addMyScore(supabase, sameShops(found.sources, near ?? []), myId);
+      const picks = await addMyScore(supabase, sameShops(found, near ?? []), myId);
       return Response.json({ found, picks, left: limitError ? null : left, time: { ai: Date.now() - t, total: Date.now() - t } });
     }
   }
