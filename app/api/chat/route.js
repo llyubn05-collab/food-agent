@@ -15,7 +15,7 @@ const makeClient = () =>
   new OpenAI({ baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", apiKey: process.env.GEMINI_API_KEY, maxRetries: 0 });
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 15; // 한 사람이 하루에 추천받을 수 있는 횟수 (무료 한도를 모두가 나눠 쓴다)
-const TIME_LIMIT = 14000; // AI를 기다리는 시간(ms). 넘으면 조건에 맞는 곳을 우리가 직접 고른다
+const TIME_LIMIT = 12000; // AI를 기다리는 시간(ms). 넘으면 조건에 맞는 곳을 우리가 직접 고른다
 const MAX_STEPS = 6; // 도구 호출을 무한히 반복하지 않게 하는 안전장치 (비용 보호)
 
 // 모델에게 보여 줄 "쓸 수 있는 도구" 목록. 모델은 SQL을 직접 쓰지 않고 조건값만 정해요.
@@ -55,7 +55,7 @@ const toolDefs = [
 const tools = toolDefs.map((t) => ({ type: "function", function: t }));
 
 const SYSTEM = `너는 서울대생을 위한 관악구 "오늘 뭐 먹지" 추천 도우미야.
-- 반드시 도구로 찾은 식당만 추천해. 도구 결과에 없는 가게나 메뉴, 맛 평가를 지어내지 마.
+- 반드시 미리 찾은 가게나 도구로 찾은 식당만 추천해. 도구 결과에 없는 가게나 메뉴, 맛 평가를 지어내지 마.
 - 데이터에는 가격 정보가 착한가격업소 메뉴와 이용자들이 남긴 1인 가격뿐이고, 업종은 대분류라 실제 메뉴와 다를 수 있어. 모르는 건 모른다고 말해.
 - 최종 답은 한국어로 3곳(조건에 맞는 곳이 모자라면 2곳). 가게마다 한 줄씩 쓰고 형식은 **가게이름** [#123] 이유. 가게 이름은 도구 결과의 name을 한 글자도 바꾸지 마. 이유는 데이터 근거(업종, 가격, 평점 등)로 45자 안쪽 해요체 한 문장이고, 거리, 업종 이름, 가게 이름은 화면에 따로 나오니 그대로 되풀이하지 말고 사용자가 한 말이나 날씨와 어떻게 맞는지 써. 예: 뜨끈한 국물을 찾으셔서 국밥집으로 골랐어요. "업종", "골라보았어요", "위치해 있어요" 같은 딱딱한 말은 쓰지 마. 인사말과 맺음말은 쓰지 마. 꼭 알려야 할 주의만 맨 끝에 빈 줄을 두고 한 문장으로 써.
 - 가격 조건이 있으면 good_price나 price_per_person으로 확인되는 곳을 먼저 추천해. 사용자가 가격을 말했는데 확인할 수 없는 곳을 넣을 때는 "가격 정보 없음"이라고 꼭 써. 가격을 말하지 않았으면 가격 정보가 없다는 말은 하지 마.
@@ -145,10 +145,15 @@ async function runTool(name, input, place, me) {
   throw new Error(`알 수 없는 도구: ${name}`);
 }
 
+// 말에 음식 종류가 있으면 찾는다 (초밥 → 일식). "고기"처럼 두 종류에 걸치면 더 정확히 맞는 이름을 먼저 본다
+function foodFromWords(text) {
+  const names = Object.keys(FOODS).filter((f) => f !== "카페");
+  return names.find((f) => text.includes(f)) ?? names.find((f) => FOODS[f].test(text));
+}
+
 // 말에서 음식 종류와 국물 여부만 알아내서 또가자, 좋아하는 음식, 가까운 순으로 고른다
 async function pickWithoutAI(place, me) {
-  const food = Object.keys(FOODS).find((f) => f !== "카페" && (me.text.includes(f) || FOODS[f].test(me.text)));
-  const found = await runTool("search_restaurants", { food }, place, me);
+  const found = await runTool("search_restaurants", { food: foodFromWords(me.text) }, place, me);
   const cards = found.map((x) => x.card);
   const wants = /국물|국밥|탕|찌개|뜨끈/.test(me.text) ? /국\/탕|찌개|국밥|전골/ : null;
   const words = me.text.split(/\s+/).filter((w) => w.length >= 2); // "초밥"처럼 이름이나 업종에 그대로 있는 말
@@ -189,11 +194,22 @@ export async function POST(req) {
   const t0 = Date.now();
   const time = { ai: 0, db: 0, aiCalls: 0 };
 
+  const remember = (out) => (Array.isArray(out) ? out : [out]).forEach((r) => names.set(r.id, { ...names.get(r.id), ...(r.card ?? {}) }));
+  // 화면용 값과 좌표, 메모는 AI에 안 보낸다
+  const forAI = (out) => JSON.stringify(out, (key, value) => (["card", "lat", "lon", "my_memo"].includes(key) ? undefined : value));
+
   try {
+    // 말에서 알 수 있는 조건으로 먼저 찾아서 함께 보낸다. 이 안에서 고를 수 있으면 AI를 한 번만 부르면 된다
+    const tFirst = Date.now();
+    const first = await runTool("search_restaurants", { food: foodFromWords(message) }, place, me);
+    time.db += Date.now() - tFirst;
+    remember(first);
+    messages[1].content += `\n\n[미리 찾은 가게: 반경 500m] ${forAI(first)}\n이 안에 조건에 맞는 곳이 3곳 있으면 도구를 부르지 말고 바로 답해. 반경이나 음식 종류를 바꿔야 할 때만 도구를 불러.`;
+
     const client = makeClient();
     for (let step = 0; step < MAX_STEPS; step++) {
       const tAi = Date.now(); // 고를 가게가 3곳 이상 모이면 더 찾지 않고 바로 답하게 한다 (AI를 두 번만 불러 빨라진다)
-      const completion = await client.chat.completions.create({ model: MODEL, messages, tools, reasoning_effort: "minimal", tool_choice: names.size >= 3 ? "none" : "auto" }, { timeout: Math.max(1000, TIME_LIMIT - (Date.now() - t0)) });
+      const completion = await client.chat.completions.create({ model: MODEL, messages, tools, reasoning_effort: "minimal", tool_choice: step > 0 && names.size >= 3 ? "none" : "auto" }, { timeout: Math.max(1000, TIME_LIMIT - (Date.now() - t0)) });
       time.ai += Date.now() - tAi;
       time.aiCalls += 1;
       // 정상 응답이 아니면 받은 내용을 그대로 보여 줘서 원인을 찾는다
@@ -223,8 +239,8 @@ export async function POST(req) {
           const tDb = Date.now();
           const out = await runTool(call.function.name, input, place, me);
           time.db += Date.now() - tDb;
-          (Array.isArray(out) ? out : [out]).forEach((r) => names.set(r.id, { ...names.get(r.id), ...(r.card ?? {}) }));
-          content = JSON.stringify(out, (key, value) => (["card", "lat", "lon", "my_memo"].includes(key) ? undefined : value)); // 화면용 값과 좌표는 AI에 안 보낸다
+          remember(out);
+          content = forAI(out);
         } catch (e) {
           content = JSON.stringify({ error: String(e.message) });
         }
