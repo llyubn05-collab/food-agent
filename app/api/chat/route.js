@@ -12,7 +12,7 @@ import { contextText, getContext } from "../../../lib/context";
 // 환경변수 GEMINI_API_KEY(Google AI Studio에서 발급), GEMINI_MODEL(선택)
 // 요청이 올 때 만든다 (빌드할 때는 키가 없어서)
 const makeClient = () =>
-  new OpenAI({ baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", apiKey: process.env.GEMINI_API_KEY });
+  new OpenAI({ baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/", apiKey: process.env.GEMINI_API_KEY, timeout: 15000, maxRetries: 1 });
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 15; // 한 사람이 하루에 추천받을 수 있는 횟수 (무료 한도를 모두가 나눠 쓴다)
 const MAX_STEPS = 6; // 도구 호출을 무한히 반복하지 않게 하는 안전장치 (비용 보호)
@@ -56,8 +56,9 @@ const tools = toolDefs.map((t) => ({ type: "function", function: t }));
 const SYSTEM = `너는 서울대생을 위한 관악구 "오늘 뭐 먹지" 추천 도우미야.
 - 반드시 도구로 찾은 식당만 추천해. 도구 결과에 없는 가게나 메뉴, 맛 평가를 지어내지 마.
 - 데이터에는 가격 정보가 착한가격업소 메뉴와 이용자들이 남긴 1인 가격뿐이고, 업종은 대분류라 실제 메뉴와 다를 수 있어. 모르는 건 모른다고 말해.
-- 최종 답은 한국어로 2~3곳. 가게마다 한 줄씩 쓰고 형식은 **가게이름** [#123] 이유. 가게 이름은 도구 결과의 name을 한 글자도 바꾸지 마. 이유는 데이터 근거(업종, 가격, 평점 등)로 45자 안쪽 해요체 한 문장이고, 거리, 업종 이름, 가게 이름은 화면에 따로 나오니 그대로 되풀이하지 말고 사용자가 한 말이나 날씨와 어떻게 맞는지 써. 예: 뜨끈한 국물을 찾으셔서 국밥집으로 골랐어요. 인사말과 맺음말은 쓰지 마. 꼭 알려야 할 주의만 맨 끝에 빈 줄을 두고 한 문장으로 써.
+- 최종 답은 한국어로 3곳(조건에 맞는 곳이 모자라면 2곳). 가게마다 한 줄씩 쓰고 형식은 **가게이름** [#123] 이유. 가게 이름은 도구 결과의 name을 한 글자도 바꾸지 마. 이유는 데이터 근거(업종, 가격, 평점 등)로 45자 안쪽 해요체 한 문장이고, 거리, 업종 이름, 가게 이름은 화면에 따로 나오니 그대로 되풀이하지 말고 사용자가 한 말이나 날씨와 어떻게 맞는지 써. 예: 뜨끈한 국물을 찾으셔서 국밥집으로 골랐어요. 인사말과 맺음말은 쓰지 마. 꼭 알려야 할 주의만 맨 끝에 빈 줄을 두고 한 문장으로 써.
 - 가격 조건이 있으면 good_price나 price_per_person으로 확인되는 곳을 먼저 추천해. 사용자가 가격을 말했는데 확인할 수 없는 곳을 넣을 때는 "가격 정보 없음"이라고 꼭 써. 가격을 말하지 않았으면 가격 정보가 없다는 말은 하지 마.
+- 조용함, 아늑함, 분위기, 친절함, 편안함은 rating의 mood나 service 점수가 있을 때만 말할 수 있어. 사용자가 이런 걸 원했는데 점수가 없으면 업종과 거리로 고르고, 맨 끝에 "분위기 평가가 아직 없어서 사진이나 블로그로 확인해 보세요."라고 한 번만 써. 이유 문장에 "차분한", "아늑한", "편하게 먹기 좋은" 같은 말을 지어내지 마.
 - "가성비", "메뉴가 다양", "분위기가 좋다", "혼밥하기 좋다"처럼 도구 결과에 근거가 없는 말은 쓰지 마.
 - 지금 시간과 날씨는 업종과 거리를 고를 때 참고해. 사용자가 말한 조건이 항상 먼저야. 예: 비나 눈이 오거나 추우면 가까운 곳부터, 아침이나 야식 시간이면 술집·카페 여부를 확인.
 - 영업시간은 데이터에 없어. 오전 10시 전이나 밤 9시 이후일 때만 영업 중인지 확인해 보라고 한 번 짧게 알려 줘. 그 밖의 시간에는 말하지 마. 배달과 포장은 꺼내지 마.
@@ -216,6 +217,9 @@ export async function POST(req) {
     }
     return Response.json({ error: "도구를 너무 많이 불러서 멈췄어요. 조건을 더 구체적으로 말해 주세요." }, { status: 500 });
   } catch (e) {
+    if (e instanceof OpenAI.APIConnectionTimeoutError) {
+      return Response.json({ error: "AI가 늦어지고 있어요. 다시 눌러 주세요." }, { status: 504 });
+    }
     if (e.status === 429) {
       return Response.json({ error: "지금은 AI를 쓰는 사람이 많아 무료 한도에 걸렸어요. 잠시 뒤에 다시 해 주세요." }, { status: 429 });
     }
