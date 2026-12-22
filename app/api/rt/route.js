@@ -18,9 +18,9 @@ export async function GET(req) {
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST", signal: AbortSignal.timeout(40000), headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: `${v === "c" ? "먼저 구글 지도에서 가게와 후기를 찾고, 구글 검색으로 그 가게를 다녀온 글도 찾아봐." : "먼저 구글 지도에서 가게와 후기를 찾아."} 찾은 가게만 추천해. ${style} 해요체로, 가게는 3곳, 한 곳에 한 줄씩 '가게이름: 이유' 형식으로 이유는 40~90자로 써. 인사말과 맺음말은 쓰지 마.${list}` }] },
+      systemInstruction: { parts: [{ text: `${v === "d" ? "먼저 구글 검색으로 조건에 맞는 가게를 다녀온 글을 찾아." : v === "c" ? "먼저 구글 지도에서 가게와 후기를 찾고, 구글 검색으로 그 가게를 다녀온 글도 찾아봐." : "먼저 구글 지도에서 가게와 후기를 찾아."} 찾은 가게만 추천해. ${style} 해요체로, 가게는 3곳, 한 곳에 한 줄씩 '가게이름: 이유' 형식으로 이유는 40~90자로 써. 인사말과 맺음말은 쓰지 마.${list}` }] },
       contents: [{ role: "user", parts: [{ text: `서울 관악구 서울대입구역 근처 가게를 구글 지도에서 찾아줘. 조건: ${text}${v !== "a" ? `\n[우리 가게 목록] ${names.join(", ")}` : ""}` }] }],
-      ...(p.get("t") ? { generationConfig: { thinkingConfig: { thinkingLevel: "low" } } } : {}), tools: v === "c" ? [{ googleMaps: {} }, { googleSearch: {} }] : [{ googleMaps: {} }], toolConfig: { retrievalConfig: { latLng: { latitude: 37.4812, longitude: 126.9527 }, languageCode: "ko" } },
+      ...(p.get("t") ? { generationConfig: { thinkingConfig: { thinkingLevel: p.get("t") } } } : {}), tools: v === "d" ? [{ googleSearch: {} }] : v === "c" ? [{ googleMaps: {} }, { googleSearch: {} }] : [{ googleMaps: {} }], toolConfig: { retrievalConfig: { latLng: { latitude: 37.4812, longitude: 126.9527 }, languageCode: "ko" } },
     }),
   });
   const d = await res.json(); const c = d.candidates?.[0];
