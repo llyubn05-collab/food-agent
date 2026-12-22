@@ -43,7 +43,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason, sh
       {r.my_memo && <p className="reason meta">{r.my_memo}</p>}
       {(r.good_price || r.is_bar || r.my_verdict != null || r.my_score != null) && (
         <div className="badges">
-          {r.my_verdict != null && <span className="badge good">{verdictText(r.my_verdict)}</span>}
+          {r.my_verdict != null && <span className="badge good mood"><FaceIcon value={r.my_verdict} size={22} />{verdictText(r.my_verdict)}</span>}
           {r.good_price && <span className="badge good">{r.good_price_menu} {r.good_price_won?.toLocaleString()}원</span>}
           {r.is_bar && <span className="badge">술집</span>}
           {r.my_score != null && <span className="badge">내 점수 {r.my_score}</span>}
@@ -55,7 +55,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason, sh
         {inline
           ? <button type="button" onClick={() => { openBlog(); setOpen("blog"); }}><PenIcon />블로그</button>
           : <a className="btn" href={naverBlog(shopQuery({ ...r, name }))} target="_blank" rel="noreferrer" onClick={openBlog}><PenIcon />블로그</a>}
-        <button type="button" className={r.my_verdict != null ? "on" : ""} aria-label={`${name} 또가자 기록`} onClick={() => setOpen("rate")}><FaceIcon value={r.my_verdict ?? 1} />{r.my_verdict != null ? verdictText(r.my_verdict) : "다녀왔어요"}</button>
+        <button type="button" className={r.my_verdict != null ? "on" : ""} aria-label={`${name} 또가자 기록`} onClick={() => setOpen("rate")}><FaceIcon value={r.my_verdict ?? "hi"} />{r.my_verdict != null ? verdictText(r.my_verdict) : "다녀왔어요"}</button>
         {basket && (
           <button type="button" className={picked ? "on" : "add"} aria-pressed={picked} aria-label={`${name} 같이 먹기 후보`}
             disabled={basket.full && !picked} onClick={() => basket.toggle({ id: r.id, name })}>{picked ? <><CheckIcon />담았어요</> : <><PlusIcon />{basket.full ? `${MAX_SHOPS}곳 다 참` : "담기"}</>}</button>

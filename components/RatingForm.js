@@ -40,7 +40,7 @@ export default function RatingForm({ shop, onDone }) {
     <form className="rating" onSubmit={save}>
       <div className="verdict" role="group" aria-label="어땠어요?">
         {VERDICTS.map(([value, label]) => (
-          <button type="button" key={value} className={verdict === value ? "on" : ""} aria-pressed={verdict === value} onClick={() => setVerdict(value)}><FaceIcon value={value} size={32} />{label}</button>
+          <button type="button" key={value} className={`mood${value}${verdict === value ? " on" : ""}`} aria-pressed={verdict === value} onClick={() => setVerdict(value)}><FaceIcon value={value} size={60} />{label}</button>
         ))}
       </div>
       <input value={memo} maxLength={200} onChange={(e) => setMemo(e.target.value)} placeholder="메모 (예: 창가 자리 좋음)" aria-label="메모" />

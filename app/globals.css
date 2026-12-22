@@ -176,8 +176,14 @@ details .row input { flex: 1 1 200px; }
 
 /* 또가자 기록, 저장한 곳, 취향 */
 .verdict { display: flex; gap: 8px; }
-.verdict button { flex: 1; min-height: 84px; padding: 0; flex-direction: column; border-radius: 22px; }
-.verdict button.on { background: var(--butter); border-color: var(--butter); color: var(--ink); }
+.verdict button { flex: 1; min-height: 116px; padding: 0; flex-direction: column; gap: 8px; border: 3px solid transparent; border-radius: 26px; font-size: 17px; font-weight: 900; transition: transform .15s; }
+.verdict .mood1 { background: #FFF1B8; }
+.verdict .mood0 { background: #F8F2E3; }
+.verdict .mood-1 { background: #E4EFF7; }
+.badge.mood { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 3px 4px; }
+.verdict button.on { border-color: var(--ink); color: var(--ink); font-weight: 900; }
+.verdict button.on svg { transform: scale(1.12) rotate(-4deg); }
+@media (prefers-reduced-motion: reduce) { .verdict button { transition: none; } }
 textarea { width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 20px; background: #fff; color: inherit; font: inherit; resize: vertical; }
 textarea::placeholder { color: var(--sub); }
 .match { display: grid !important; gap: 4px !important; }
