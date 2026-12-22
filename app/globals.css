@@ -41,7 +41,8 @@ input[type="checkbox"] { width: 20px; min-height: 20px; accent-color: var(--ink)
 .hero::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: -10px; left: 50%; width: max(130%, 100vw); transform: translateX(-50%); background: linear-gradient(#FFE27A, var(--butter)); border-radius: 0 0 50% 50% / 0 0 80px 80px; }
 .herotop { width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; }
 .herotop button { border-color: transparent; font-weight: 700; padding: 0 14px 0 10px; }
-.hero h1 { margin: 18px 0 8px; font-size: 42px; letter-spacing: -.02em; }
+.brand { margin: 14px 0 0; font-size: 20px; font-weight: 900; }
+.hero h1 { margin: 2px 0 8px; font-size: 42px; letter-spacing: -.02em; }
 .bob, .dish { display: block; }
 .ask { position: relative; margin-bottom: 14px; padding: 16px; display: grid; gap: 12px; background: #fff; border-radius: 28px; box-shadow: var(--shadow); }
 .ask label { font-size: 17px; font-weight: 700; }

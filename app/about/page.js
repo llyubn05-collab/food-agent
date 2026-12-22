@@ -1,7 +1,7 @@
 // 이용 안내: 무엇을 저장하고 어디로 보내는지 (여러 사람이 쓰기 전에 꼭 필요한 화면)
 import TrackingSwitch from "../../components/TrackingSwitch";
 
-export const metadata = { title: "이용 안내 · 오늘 뭐 먹지" };
+export const metadata = { title: "이용 안내 · 냐미밥" };
 
 export default function About() {
   return (

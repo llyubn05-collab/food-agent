@@ -146,6 +146,7 @@ function Find({ basket, place, setPlace, prefs }) {
           <button type="button" onClick={() => setSheet(true)}><PinIcon />{place.name}</button>
           <span>{now}</span>
         </div>
+        <p className="brand">냐미밥</p>
         <h1>오늘 뭐 먹지?</h1>
         <Bob width={190} />
       </div>
