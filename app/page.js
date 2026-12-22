@@ -12,6 +12,7 @@ import ShopCard from "../components/ShopCard";
 import ShopList from "../components/ShopList";
 import ShopMap from "../components/ShopMap";
 import Together from "../components/Together";
+import Waiting from "../components/Waiting";
 import Trend from "../components/Trend";
 import { Bob, BookIcon, FilterIcon, ForkIcon, PeopleIcon, PinIcon, SearchIcon, StoreIcon } from "../components/Icons";
 import { useBasket } from "../lib/basket";
@@ -287,13 +288,21 @@ function Agent({ place, basket, prefs, onRated }) {
         {EXAMPLES.map((w) => <button key={w} type="button" disabled={busy} onClick={() => ask(null, w)}>{w}</button>)}
       </div>
       <div aria-live="polite">
+        {busy && <Waiting text={text} />}
         {answer?.error && <p className="error">{answer.error}</p>}
         {answer && !answer.error && (
           <section className="picks">
-            <div className="pickhead"><Bob width={84} mood="joy" /><h2>{answer.picks?.length ? `이 ${["", "한", "두", "세"][answer.picks.length] ?? answer.picks.length} 곳 어때요?` : "못 찾았어요"}</h2></div>
+            <div className="pickhead"><Bob width={84} mood="joy" /><h2>{answer.found ? "이런 곳은 어때요?" : answer.picks?.length ? `이 ${["", "한", "두", "세"][answer.picks.length] ?? answer.picks.length} 곳 어때요?` : "못 찾았어요"}</h2></div>
+            {answer.found && (
+              <div className="card found">
+                {answer.found.text.replace(/\*\*/g, "").split("\n").filter((line) => line.trim()).map((line, i) => <p key={i}>{line}</p>)}
+                <p className="sources"><span translate="no">Google Maps</span>{answer.found.sources.map((s) => <a key={s.uri} href={s.uri} target="_blank" rel="noreferrer">{s.title}</a>)}</p>
+              </div>
+            )}
+            {answer.found && answer.picks?.length > 0 && <h3 className="mine">바로 담을 수 있는 가게</h3>}
             <ul className="cards">{answer.picks?.map((p) => <ShopCard key={p.id} r={p} basket={basket} from="ai" reason={p.reason} onRated={onRated} />)}</ul>
             {answer.reply && <p className="meta">{answer.reply.replace(/\*\*/g, "")}</p>}
-            {answer.picks?.length > 0 && <button type="button" className="more" disabled={busy} onClick={() => ask()}>다시 골라 주세요</button>}
+            {(answer.found || answer.picks?.length > 0) && <button type="button" className="more" disabled={busy} onClick={() => ask()}>다시 골라 주세요</button>}
           </section>
         )}
       </div>

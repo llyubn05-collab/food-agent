@@ -51,6 +51,23 @@ input[type="checkbox"] { width: 20px; min-height: 20px; accent-color: var(--ink)
 .pickhead h2 { font-size: 24px; }
 .picks > .meta { margin: 10px 4px 0; }
 
+.found { display: grid; gap: 10px; line-height: 1.55; }
+.found .sources { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--sub); }
+.mine { margin: 20px 4px 10px; }
+
+/* 추천을 기다리는 동안 */
+.waiting { margin-top: 20px; padding: 20px 16px 22px; display: grid; justify-items: center; background: #fff; border-radius: 28px; box-shadow: var(--shadow); }
+.thought { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--pale); }
+.thought span { animation: pop .35s ease-out; }
+.waiting .bob { margin-top: 8px; animation: sway 1.4s ease-in-out infinite; transform-origin: 50% 95%; }
+.waiting .now { margin-top: 12px; font-size: 17px; font-weight: 700; text-align: center; }
+.dots { margin-top: 12px; display: flex; gap: 6px; }
+.dots i { width: 28px; height: 6px; border-radius: 3px; background: var(--line); transition: background .3s; }
+.dots i.on { background: var(--butter); }
+@keyframes pop { from { transform: scale(.5) translateY(14px); opacity: 0; } }
+@keyframes sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg) translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .thought span, .waiting .bob { animation: none; } }
+
 /* 메뉴 순위 */
 .trend { margin-top: 28px; }
 .trend ol { list-style: none; margin: 12px -20px 4px; padding: 2px 20px; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; }

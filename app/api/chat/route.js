@@ -1,6 +1,8 @@
 // 에이전트 API: 사용자의 말 → AI 모델이 도구(DB 조회 함수)를 골라 호출 → 2~3곳 추천과 이유
 // 이 파일은 서버(Vercel)에서만 실행돼요. API 키는 브라우저로 절대 나가지 않아요.
 import OpenAI from "openai";
+import { askReviews, sameShops } from "../../../lib/reviews";
+import { needsReviews, scoredTopics } from "../../../lib/route";
 import { supabase } from "../../../lib/supabase";
 import { verdictText } from "../../../lib/notes";
 import { addMyScore } from "../../../lib/scores";
@@ -243,6 +245,25 @@ async function checkOnMap(list, me) {
   return rest;
 }
 
+// 우리 이용자 평가로 고르기: 3명 이상이 평가했고 물어본 항목이 모두 4점 이상인 곳. 3곳이 안 되면 null (아직 평가가 부족하다)
+const ENOUGH_PEOPLE = 3, GOOD_SCORE = 4;
+async function pickByRatings(place, me, seen) {
+  const topics = scoredTopics(me.text);
+  if (!topics) return null;
+  const { data: near } = await supabase.rpc("nearby_restaurants", { my_lat: place.lat, my_lon: place.lon, radius_m: 1500, only_good_price: false, max_rows: 3000, sort_by: "distance" });
+  const food = foodFromWords(me.text);
+  const rated = (near ?? []).filter((r) => r.n_ratings >= ENOUGH_PEOPLE && !isGhost(r) && !seen.has(r.id) && (food ? isFood(r, food) : !me.kind || kindOf(r) === me.kind));
+  if (rated.length < 3) return null;
+  const { data: sums } = await supabase.from("rating_summary").select("restaurant_id,mood,service,taste").in("restaurant_id", rated.slice(0, 200).map((r) => r.id));
+  const sumOf = new Map((sums ?? []).map((s) => [s.restaurant_id, s]));
+  const average = (r) => topics.reduce((n, t) => n + Number(sumOf.get(r.id)[t.key]), 0) / topics.length;
+  const good = rated.filter((r) => topics.every((t) => Number(sumOf.get(r.id)?.[t.key]) >= GOOD_SCORE)).sort((a, b) => average(b) - average(a));
+  const mine = (await addMyScore(supabase, good.slice(0, 12), me.id)).filter((r) => r.my_verdict !== -1);
+  const found = await checkOnMap(mine.map((card) => ({ card })), me);
+  if (found.length < 3) return null;
+  return found.slice(0, 3).map(({ card: r }) => ({ ...r, reason: `이용자 ${r.n_ratings}명이 ${topics.map((t) => `${t.name} ${Number(sumOf.get(r.id)[t.key]).toFixed(1)}점`).join(", ")}을 줬어요.` }));
+}
+
 export async function POST(req) {
   const { message, place, myId, prefs, seen } = await req.json();
   if (!message || !place?.lat) return Response.json({ error: "message와 place가 필요해요" }, { status: 400 });
@@ -255,6 +276,20 @@ export async function POST(req) {
   const { data: left, error: limitError } = await supabase.rpc("use_ai", { my_id: String(myId ?? ""), daily_limit: DAILY_LIMIT });
   if (!limitError && left < 0) {
     return Response.json({ error: `오늘 AI 추천 ${DAILY_LIMIT}번을 다 썼어요. 내일 다시 쓸 수 있고, 아래 목록은 계속 볼 수 있어요.`, left: 0 }, { status: 429 });
+  }
+
+  // 분위기, 서비스, 주차처럼 다녀온 사람만 아는 것: 우리 이용자 평가가 충분하면 그걸로 고르고,
+  // 부족하면 구글 지도 후기를 보는 AI가 찾는다. 그것도 안 되면 아래에서 우리 데이터로 고른다
+  if (needsReviews(message)) {
+    const t = Date.now();
+    const picks = await pickByRatings(place, { id: myId, kind: kindFromWords(message), text: message }, new Set(Array.isArray(seen) ? seen.slice(0, 50) : []));
+    if (picks) return Response.json({ picks, reply: "", from: "ratings", left: limitError ? null : left, time: { ai: 0, total: Date.now() - t } });
+    const found = await askReviews(place, message);
+    if (found) {
+      const { data: near } = await supabase.rpc("nearby_restaurants", { my_lat: place.lat, my_lon: place.lon, radius_m: 1500, only_good_price: false, max_rows: 3000, sort_by: "distance" });
+      const picks = await addMyScore(supabase, sameShops(found.sources, near ?? []), myId);
+      return Response.json({ found, picks, left: limitError ? null : left, time: { ai: Date.now() - t, total: Date.now() - t } });
+    }
   }
 
   // 날씨와 내 취향을 동시에 가져온다. 취향은 업종 이름과 금액만 AI에 보내고 내 코드는 보내지 않는다
