@@ -2,7 +2,7 @@
 // 같이 먹기 탭: 하는 방법, 담은 후보, 내가 만든 모임 링크
 import { useEffect, useState } from "react";
 import { Bob } from "./Icons";
-import { loadParties } from "../lib/basket";
+import { MAX_SHOPS, loadParties } from "../lib/basket";
 
 export default function Together({ basket, onFind }) {
   const [parties, setParties] = useState([]);
@@ -15,7 +15,7 @@ export default function Together({ basket, onFind }) {
         <Bob width={120} mood="joy" />
         <h2>친구와 투표로 골라요</h2>
         <ol>
-          <li>가게 카드의 <b>담기</b>를 눌러 2~6곳 담기</li>
+          <li>가게 카드의 <b>담기</b>를 눌러 최대 {MAX_SHOPS}곳까지 담기 (2곳부터)</li>
           <li>초대 링크 보내기</li>
           <li>친구는 별명만 쓰고 투표</li>
         </ol>

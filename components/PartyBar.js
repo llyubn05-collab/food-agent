@@ -31,7 +31,7 @@ export default function PartyBar({ basket }) {
   // 휴대폰은 카카오톡 등으로 보내는 공유 창을, 공유 창이 없는 브라우저는 복사를 쓴다
   async function share() {
     try {
-      if (navigator.share) await navigator.share({ title, text: `${title} 같이 골라요`, url: link });
+      if (navigator.share) await navigator.share({ title, text: `[${title}] 어디서 먹을지 투표해 줘`, url: link });
       else {
         await navigator.clipboard.writeText(link);
         setNote("링크를 복사했어요. 친구에게 붙여 넣어 보내세요.");

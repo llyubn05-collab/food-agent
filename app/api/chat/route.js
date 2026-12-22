@@ -5,9 +5,9 @@ import { supabase } from "../../../lib/supabase";
 import { verdictText } from "../../../lib/notes";
 import { addMyScore } from "../../../lib/scores";
 import { isChain } from "../../../lib/chains";
-import { isGhost } from "../../../lib/ghost";
+import { isFoodPath, isGhost } from "../../../lib/ghost";
 import { hasNaver, matchShop } from "../../../lib/naver";
-import { FOODS, cleanPrefs, isFood, kindOf } from "../../../lib/kinds";
+import { FOODS, cleanPrefs, isFood, kindOf, labelOf } from "../../../lib/kinds";
 import { tasteText } from "../../../lib/taste";
 import { contextText, getContext } from "../../../lib/context";
 
@@ -134,7 +134,7 @@ async function runTool(name, input, place, me, nearest = 20) {
     const serviceOf = new Map((service ?? []).map((x) => [x.restaurant_id, x.service]));
     // 모델에게는 필요한 열만 짧게 보낸다 (토큰 = 비용 절약)
     return data.map((r) => ({
-      id: r.id, name: r.name, card: r, category: r.category_sub || r.category, distance_m: r.distance_m,
+      id: r.id, name: r.name, card: r, category: labelOf(r), distance_m: r.distance_m,
       good_price: r.good_price ? `${r.good_price_menu} ${r.good_price_won}원` : null,
       facts: facts(r, me.text),
       my_score: r.my_score ?? null, my_verdict: r.my_verdict == null ? null : verdictText(r.my_verdict),
@@ -236,7 +236,7 @@ async function checkOnMap(list, me) {
   }));
   // 신고된 업종은 밥집인데 네이버에는 카페로 나오는 곳(또는 그 반대)도 뺀다
   const cafe = (hit) => kindOf({ name: hit.title, category_sub: hit.category }) === "cafe";
-  const right = ({ hit }) => !hit || cafe(hit) === (me.kind === "cafe");
+  const right = ({ hit }) => !hit || (isFoodPath(hit.path) && cafe(hit) === (me.kind === "cafe"));
   const good = checked.filter((c) => c.hit && right(c));
   if (good.length >= 3) return good.map((c) => c.x);
   const rest = checked.filter((c) => c.hit !== null && right(c)).map((c) => c.x);

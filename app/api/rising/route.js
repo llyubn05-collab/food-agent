@@ -3,7 +3,7 @@
 import { supabase } from "../../../lib/supabase";
 import { isChain } from "../../../lib/chains";
 import { isGhost } from "../../../lib/ghost";
-import { kindOf } from "../../../lib/kinds";
+import { kindOf, labelOf } from "../../../lib/kinds";
 import { shopName } from "../../../lib/links";
 import { hasNaver, naverTrend } from "../../../lib/naver";
 import { PLACES } from "../../../lib/places";
@@ -39,7 +39,7 @@ export async function GET(req) {
   const byId = new Map(shops.map((r) => [r.id, r]));
   // 검색이 거의 매일 있는 가게 중 1.2배 넘게 늘어난 곳만. 하루 이틀 튄 것은 뺀다
   const items = rows.filter((x) => x.active >= 28 && x.times >= 1.2).sort((a, b) => b.times - a.times).slice(0, 8)
-    .map((x) => { const r = byId.get(x.id); return { id: r.id, name: r.word, category: r.category_sub || r.category, up: Math.round((x.times - 1) * 100) }; });
+    .map((x) => { const r = byId.get(x.id); return { id: r.id, name: r.word, category: labelOf(r), up: Math.round((x.times - 1) * 100) }; });
   const failed = answers.filter((a) => a.status === "rejected").length;
   const stats = { shops: shops.length, answered: rows.length, active: rows.filter((x) => x.active >= 28).length, failed };
   return Response.json({ items, stats }, { headers: failed ? {} : { "Cache-Control": "public, s-maxage=21600, stale-while-revalidate=3600" } });

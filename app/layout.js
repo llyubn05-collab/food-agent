@@ -2,8 +2,10 @@ import "./globals.css";
 import Analytics from "../components/Analytics";
 
 export const metadata = {
+  metadataBase: new URL("https://food-agent-beta.vercel.app"),
   title: "오늘 뭐 먹지 · 관악",
-  description: "관악구 공공데이터로 만든 내 근처 식당 추천",
+  description: "서울대입구, 신림, 낙성대 근처에서 오늘 갈 식당을 골라 줘요",
+  openGraph: { images: "/share.png" }, // 링크를 보냈을 때 나오는 그림
 };
 
 export const viewport = { themeColor: "#FFD84D" };

@@ -1,5 +1,6 @@
 "use client";
 // 초대 링크로 들어오는 화면: 후보마다 좋아요/괜찮아요/싫어요 투표 → 모두의 결과
+import { labelOf } from "../../../lib/kinds";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
@@ -86,7 +87,7 @@ export default function Party() {
             <li key={s.id} className="card">
               <div className="shophead">
                 <Dish category={s.category_sub || s.category} size={56} />
-                <div><h3>{info?.[s.id]?.name ?? s.name}</h3><p className="meta">{info?.[s.id]?.category || s.category_sub || s.category}</p></div>
+                <div><h3>{info?.[s.id]?.name ?? s.name}</h3><p className="meta">{labelOf(s, info?.[s.id])}</p></div>
               </div>
               <div className="badges">
                 {s.good_price && <span className="badge good">{s.good_price_menu} {s.good_price_won?.toLocaleString()}원</span>}
@@ -119,7 +120,7 @@ export default function Party() {
         ) : <p className="count">투표가 끝난 모임이에요. (만든 지 7일)</p>}
       </form>
       <p className="source">별명과 투표는 이 링크를 아는 사람만 볼 수 있어요.</p>
-      <a href="/">나도 근처 식당 찾기</a>
+      <a className="btn wide" href="/">나도 오늘 뭐 먹을지 고르기</a>
     </main>
   );
 }

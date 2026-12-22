@@ -1,5 +1,6 @@
 "use client";
 // 저장한 곳: 또가자/쏘쏘/별로로 나눠 보고, 고치고, 여러 곳을 한 번에 넣는다
+import { labelOf } from "../lib/kinds";
 import { useCallback, useEffect, useState } from "react";
 import AddMany from "./AddMany";
 import RatingForm from "./RatingForm";
@@ -53,7 +54,7 @@ export default function Saved() {
             <Dish category={r.category_sub || r.category || ""} size={48} />
             <div>
               <h3>{nameOf(r)}</h3>
-              <p className="meta">{r.id == null ? "직접 적은 곳" : info?.[r.id]?.category || r.category_sub || r.category}</p>
+              <p className="meta">{r.id == null ? "직접 적은 곳" : labelOf(r, info?.[r.id])}</p>
               {r.memo && <p>{r.memo}</p>}
             </div>
             <a className="btn icon" aria-label={`${r.name} 지도`} title="지도" href={r.id == null ? naverMap(r.name) : mapLink(r)} target="_blank" rel="noreferrer" onClick={() => track("open_map", { from: "saved" })}><PinIcon /></a>

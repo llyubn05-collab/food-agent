@@ -1,6 +1,7 @@
 "use client";
 // 네이버 지도에 가게를 핀으로 표시한다. 핀을 누르면 이름이 뜨고 아래 카드로 이동할 수 있다
 // 키(Client ID)는 화면에 공개되는 값이라, 네이버 콘솔에 등록한 주소에서만 쓸 수 있게 되어 있다
+import { labelOf } from "../lib/kinds";
 import { useEffect, useRef, useState } from "react";
 
 const KEY = process.env.NEXT_PUBLIC_NAVER_MAP_KEY;
@@ -53,7 +54,7 @@ export default function ShopMap({ place, rows, onPick }) {
       <div ref={box} className="shopmap" aria-label="가게 지도" />
       <p className="meta mapnote">
         {picked
-          ? <><b>{picked.name}</b> · {picked.category_sub || picked.category} <button type="button" onClick={() => onPick(picked.id)}>카드 보기</button></>
+          ? <><b>{picked.name}</b> · {labelOf(picked)} <button type="button" onClick={() => onPick(picked.id)}>카드 보기</button></>
           : "핀을 눌러 보세요."}
       </p>
     </section>

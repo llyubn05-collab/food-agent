@@ -8,7 +8,8 @@ import Sheet from "./Sheet";
 import { CheckIcon, FaceIcon, PenIcon, PinIcon, PlusIcon, StarIcon } from "./Icons";
 import { track } from "../lib/track";
 import { pickShop, verdictText } from "../lib/notes";
-import { typeOf } from "../lib/kinds";
+import { MAX_SHOPS } from "../lib/basket";
+import { labelOf } from "../lib/kinds";
 import { mapLink, naverBlog, shopName, shopQuery } from "../lib/links";
 import { useShopInfo } from "../lib/shopinfo";
 
@@ -17,7 +18,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason }) 
   const all = useShopInfo([r.id]); // 네이버에 등록된 이름, 업종, 사진
   const info = all?.[r.id];
   const name = info?.name || r.map_name || shopName(r.name);
-  const label = info?.category || r.map_category || r.category_sub || typeOf(r);
+  const label = labelOf(r, info);
   const picked = basket?.has(r.id);
   const inline = process.env.NEXT_PUBLIC_BLOG_INLINE;
   const openBlog = () => track("open_blog", { from });
@@ -49,7 +50,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason }) 
         <button type="button" className={r.my_verdict != null ? "on" : ""} aria-label={`${name} 또가자 기록`} onClick={() => setOpen("rate")}><FaceIcon value={r.my_verdict ?? 1} />{r.my_verdict != null ? verdictText(r.my_verdict) : "다녀왔어요"}</button>
         {basket && (
           <button type="button" className={picked ? "on" : "add"} aria-pressed={picked} aria-label={`${name} 같이 먹기 후보`}
-            disabled={basket.full && !picked} onClick={() => basket.toggle({ id: r.id, name })}>{picked ? <><CheckIcon />담았어요</> : <><PlusIcon />{basket.full ? "6곳 다 참" : "담기"}</>}</button>
+            disabled={basket.full && !picked} onClick={() => basket.toggle({ id: r.id, name })}>{picked ? <><CheckIcon />담았어요</> : <><PlusIcon />{basket.full ? `${MAX_SHOPS}곳 다 참` : "담기"}</>}</button>
         )}
       </div>
 
