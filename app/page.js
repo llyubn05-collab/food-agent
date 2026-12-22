@@ -1,8 +1,7 @@
 "use client";
-// 메인 화면: 탭 네 개 (추천 / 같이 먹기 / 새 가게 / 내 기록)
+// 메인 화면: 탭 세 개 (추천 / 같이 먹기 / 내 기록)
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import NewShops from "../components/NewShops";
 import Popular from "../components/Popular";
 import Prefs from "../components/Prefs";
 import PartyBar from "../components/PartyBar";
@@ -17,6 +16,7 @@ import Trend from "../components/Trend";
 import { Bob, BookIcon, FilterIcon, ForkIcon, PeopleIcon, PinIcon, SearchIcon, StoreIcon } from "../components/Icons";
 import { useBasket } from "../lib/basket";
 import { isGhost } from "../lib/ghost";
+import { newIds, searchNew } from "../lib/newshops";
 import { MENUS } from "../lib/menus";
 import { TYPES, likeBonus, typeOf } from "../lib/kinds";
 import { PLACES } from "../lib/places";
@@ -27,7 +27,7 @@ import { track } from "../lib/track";
 import { getUserId } from "../lib/user";
 
 const CATEGORIES = ["전체", ...TYPES.filter((t) => t !== "기타")];
-const TABS = [["find", "추천", ForkIcon], ["together", "같이 먹기", PeopleIcon], ["new", "새 가게", StoreIcon], ["report", "내 기록", BookIcon]];
+const TABS = [["find", "추천", ForkIcon], ["together", "같이 먹기", PeopleIcon], ["report", "내 기록", BookIcon]];
 const START = { radius: 500, category: "전체", noBar: false, goodOnly: false, sortBy: "distance" };
 
 export default function Home() {
@@ -43,7 +43,6 @@ export default function Home() {
     <main>
       {tab === "find" && <Find basket={basket} place={place} setPlace={setPlace} prefs={prefs} />}
       {tab === "together" && <Together basket={basket} onFind={() => go("find")} />}
-      {tab === "new" && <NewShops basket={basket} />}
       {tab === "report" && <Report prefs={prefs} onPrefs={() => setAsking("edit")} />}
       <p className="foot"><a href="/about">이용 안내</a><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">날씨 Open-Meteo.com</a></p>
       {asking && (
@@ -70,13 +69,15 @@ function Find({ basket, place, setPlace, prefs }) {
   const [f, setF] = useState(START); // 조건
   const [sheet, setSheet] = useState(false); // 조건 창
   const [q, setQ] = useState(""); // 가게 이름 검색어
-  const [find, setFind] = useState({ kind: "near" }); // near 근처 / name 이름 / menu 순위에서 고른 메뉴
+  const [find, setFind] = useState({ kind: "near" }); // near 근처 / new 새로 오픈 / name 이름 / menu 순위에서 고른 메뉴
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showMap, setShowMap] = useState(false);
   const [focusId, setFocusId] = useState(null); // 지도에서 고른 가게
   const [nRated, setNRated] = useState(0); // 내 평점 수 (10개부터 취향 순 정렬을 연다)
+  const [fresh, setFresh] = useState(null); // 새로 오픈한 가게 번호
+  useEffect(() => { newIds().then(setFresh).catch(() => {}); }, []);
   const [version, setVersion] = useState(0); // 평가를 남기면 목록을 다시 읽는다
 
   useEffect(() => {
@@ -86,16 +87,18 @@ function Find({ basket, place, setPlace, prefs }) {
     supabase.rpc("my_taste", { my_id: getUserId() }).then(({ data }) => setNRated(data?.n ?? 0));
   }, [version]);
 
+  const around = find.kind === "near" || find.kind === "new";
+
   // 조건이 바뀔 때마다 DB에서 다시 찾는다. 늦게 온 예전 결과는 버린다
   useEffect(() => {
     let live = true;
     setLoading(true);
     setError("");
-    (find.kind === "near" ? searchNear(place, f, prefs) : searchWords(place, find)).then(async ({ data, error }) => {
+    (find.kind === "near" ? searchNear(place, f, prefs) : find.kind === "new" ? searchNew(place) : searchWords(place, find)).then(async ({ data, error }) => {
       const rows = await addMyScore(supabase, find.kind === "name" ? data : data?.filter((r) => !isGhost(r)), getUserId());
       if (!live) return;
       if (error) setError(error.message);
-      else setRows(find.kind === "near" && f.category !== "전체" ? rows.filter((r) => [f.category, "기타"].includes(typeOf(r))) : rows);
+      else setRows(around && f.category !== "전체" ? rows.filter((r) => [f.category, "기타"].includes(typeOf(r))) : rows);
       setLoading(false);
     });
     return () => { live = false; };
@@ -103,7 +106,7 @@ function Find({ basket, place, setPlace, prefs }) {
 
   const [mapRows, setMapRows] = useState([]); // 네이버에서 확인되어 목록에 나온 가게
   // 종류를 골랐으면 네이버 업종으로 한 번 더 가린다 ("기타"로 신고된 곳은 네이버를 봐야 안다)
-  const keep = useCallback((r, info) => (find.kind !== "near" || f.category === "전체" || typeOf(r, info) === f.category) && !(f.noBar && typeOf(r, info) === "술집"), [find, f.category, f.noBar]);
+  const keep = useCallback((r, info) => (!around || f.category === "전체" || typeOf(r, info) === f.category) && !(f.noBar && typeOf(r, info) === "술집"), [around, f.category, f.noBar]);
 
   // 브라우저 위치 권한으로 현재 좌표 받기 (좌표는 DB에 저장하지 않음)
   function useMyLocation() {
@@ -114,9 +117,9 @@ function Find({ basket, place, setPlace, prefs }) {
     );
   }
   const canTaste = nRated >= MIN_RATINGS || prefs?.foods.length > 0; // 취향을 고르거나 기록이 쌓이면 열린다
-  const set = (change) => { setF({ ...f, ...change }); setFind({ kind: "near" }); };
+  const set = (change) => { setF({ ...f, ...change }); if (!around) setFind({ kind: "near" }); };
   const changed = ["category", "noBar", "goodOnly", "sortBy", "radius"].filter((k) => f[k] !== START[k]).length;
-  const title = find.kind === "near" ? `${place.name} 근처` : `${find.word} 가게`;
+  const title = around ? `${place.name} 근처` : `${find.word} 가게`;
 
   return (
     <>
@@ -147,20 +150,27 @@ function Find({ basket, place, setPlace, prefs }) {
 
       <div className="listhead" id="list">
         <h2>{title}</h2>
-        {find.kind !== "near" && <button type="button" onClick={() => { setFind({ kind: "near" }); setQ(""); }}>근처 다시 보기</button>}
-        {find.kind === "near" && process.env.NEXT_PUBLIC_NAVER_MAP_KEY && rows.length > 0 && (
+        {!around && <button type="button" onClick={() => { setFind({ kind: "near" }); setQ(""); }}>근처 다시 보기</button>}
+        {around && process.env.NEXT_PUBLIC_NAVER_MAP_KEY && rows.length > 0 && (
           <button type="button" className={showMap ? "on" : ""} aria-pressed={showMap} onClick={() => setShowMap(!showMap)}><PinIcon />지도로 보기</button>
         )}
       </div>
+      {around && (
+        <div className="chips kinds">
+          <button type="button" className={find.kind === "near" ? "on" : ""} aria-pressed={find.kind === "near"} onClick={() => setFind({ kind: "near" })}>전체</button>
+          <button type="button" className={find.kind === "new" ? "on" : ""} aria-pressed={find.kind === "new"} onClick={() => { setFind({ kind: "new" }); track("view_new"); }}><StoreIcon />새로 오픈</button>
+        </div>
+      )}
+      {find.kind === "new" && <p className="sub">최근 두 달 안에 영업 신고를 한 가게예요. 가까운 순서로 보여 드려요.</p>}
       <form className="search" onSubmit={(e) => { e.preventDefault(); setFind(q.trim() ? { kind: "name", word: q.trim() } : { kind: "near" }); }}>
         <label className="searchbox"><SearchIcon /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="가게 이름 찾기" aria-label="가게 이름" /></label>
         <button type="button" onClick={() => setSheet(true)}><FilterIcon />조건{changed > 0 && <b className="dot">{changed}</b>}</button>
       </form>
 
       {error && <p className="error">{error}</p>}
-      {find.kind === "near" && showMap && rows.length > 0 && <ShopMap place={place} rows={mapRows} onPick={(id) => setFocusId({ id })} />}
+      {around && showMap && rows.length > 0 && <ShopMap place={place} rows={mapRows} onPick={(id) => setFocusId({ id })} />}
       {loading && !rows.length ? <p className="meta">찾는 중...</p> : !rows.length && !error && <p className="meta">찾은 가게가 없어요.</p>}
-      <ShopList rows={rows} keep={keep} basket={basket} focusId={focusId} onShown={setMapRows} onRated={() => setVersion(version + 1)} />
+      <ShopList rows={rows} fresh={fresh} strict={find.kind === "new"} showNew={find.kind === "new"} keep={keep} basket={basket} focusId={focusId} onShown={setMapRows} onRated={() => setVersion(version + 1)} />
 
       {sheet && (
         <Sheet title="어디서, 무엇을?" onClose={() => setSheet(false)}>
@@ -190,7 +200,7 @@ function Find({ basket, place, setPlace, prefs }) {
             <button type="button" className={f.noBar ? "on" : ""} aria-pressed={f.noBar} onClick={() => set({ noBar: !f.noBar })}>술집 빼기</button>
             <button type="button" className={f.goodOnly ? "on" : ""} aria-pressed={f.goodOnly} onClick={() => set({ goodOnly: !f.goodOnly })}>착한가격만</button>
           </div>
-          <button type="button" className="main wide" onClick={(e) => e.target.closest("dialog").close()}>{loading ? "찾는 중..." : find.kind === "near" ? "가게 보기" : "닫기"}</button>
+          <button type="button" className="main wide" onClick={(e) => e.target.closest("dialog").close()}>{loading ? "찾는 중..." : around ? "가게 보기" : "닫기"}</button>
         </Sheet>
       )}
     </>

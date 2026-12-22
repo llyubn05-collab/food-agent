@@ -1,5 +1,5 @@
 "use client";
-// 가게 카드 하나 (AI 추천, 근처 목록, 새 가게에서 같이 쓴다)
+// 가게 카드 하나 (AI 추천, 근처 목록에서 같이 쓴다)
 import { useState } from "react";
 import BlogPosts from "./BlogPosts";
 import Photos from "./Photos";
@@ -13,7 +13,7 @@ import { labelOf } from "../lib/kinds";
 import { mapLink, naverBlog, shopName, shopQuery } from "../lib/links";
 import { useShopInfo } from "../lib/shopinfo";
 
-export default function ShopCard({ r, basket, onRated, from = "list", reason, showNew }) {
+export default function ShopCard({ r, basket, onRated, from = "list", reason, showNew, isNew }) {
   const [open, setOpen] = useState(""); // 열린 창: rate(평가) / blog(블로그)
   const all = useShopInfo([r.id]); // 네이버에 등록된 이름, 업종, 사진
   const info = all?.[r.id];
@@ -32,6 +32,7 @@ export default function ShopCard({ r, basket, onRated, from = "list", reason, sh
         {r.n_ratings > 0 && <span className="star"><StarIcon />{r.overall}</span>}
       </div>
       <p className="meta">{label}{r.distance_m != null && ` · ${r.distance_m}m`}{r.years_open >= 5 && ` · ${Math.floor(r.years_open)}년째`}</p>
+      {isNew && <p className="newshop">{waiting ? "새로 생긴 가게예요. 문을 열었는지 확인하고 방문해 보세요!" : "새로 생긴 가게예요. 한번 방문해 보세요!"}</p>}
       {waiting && (
         <>
           <div className="badges"><span className="badge">아직 네이버에 등록되지 않음</span></div>
