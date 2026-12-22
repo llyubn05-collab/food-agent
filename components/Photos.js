@@ -5,6 +5,10 @@ import { useState } from "react";
 import { naverImage, shopQuery } from "../lib/links";
 import { Dish } from "./Icons";
 
+const secure = (url) => url.replace(/^http:/, "https:");
+// 원본은 한 장에 6MB가 넘기도 해서 가로 1500픽셀로 줄인 것을 먼저 부른다. 안 되면 원본을 부른다
+const bigUrl = (url) => (/\/\/ldb-phinf\.pstatic\.net\/[^?]+$/.test(url) ? `${secure(url)}?type=w1500` : secure(url));
+
 export default function Photos({ name, label, photos, shop }) {
   const [gone, setGone] = useState([]); // 미리 보기도 안 열리는 사진
   if (!photos) return <div className="photos"><div className="strip"><span className="blank" /></div></div>;
@@ -16,7 +20,7 @@ export default function Photos({ name, label, photos, shop }) {
         {items.map((p, i) => (
           <a key={p.link} href={p.link} target="_blank" rel="noreferrer">
             <img src={p.thumbnail} alt={i ? "" : `${name} 사진`} loading="lazy" referrerPolicy="no-referrer" onError={() => setGone((old) => [...old, p.link])} />
-            <img className="full" src={p.link.replace(/^http:/, "https:")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => e.currentTarget.remove()} />
+            <img className="full" src={bigUrl(p.link)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { const url = secure(p.link); if (e.currentTarget.src.includes("?type=")) e.currentTarget.src = url; else e.currentTarget.remove(); }} />
           </a>
         ))}
       </div>
