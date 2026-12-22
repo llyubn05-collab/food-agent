@@ -11,6 +11,7 @@ export async function GET(req, { params }) {
   if (!shop) return new Response("없는 가게예요", { status: 404 });
   const name = shopName(shop.name);
   let word = name;
+  let found = "no"; // 확인용: yes 주소까지 맞음 / no 못 찾음 / error 네이버가 답하지 않음
   if (hasNaver()) {
     // 도로명주소가 같은 결과가 나올 때까지 검색어를 조금씩 넓힌다
     for (const query of new Set([name, shopQuery(shop), `관악구 ${name}`])) {
@@ -21,9 +22,10 @@ export async function GET(req, { params }) {
         const title = plain(hit.title);
         // 같은 이름이 여러 곳이면 주소가 맞았던 검색어를, 아니면 네이버에 등록된 이름을 쓴다
         word = items.filter((x) => plain(x.title) === title).length > 1 ? query : title;
+        found = "yes";
         break;
-      } catch { break; } // 네이버가 답하지 않으면 우리 이름으로 연다
+      } catch { found = "error"; break; } // 네이버가 답하지 않으면 우리 이름으로 연다
     }
   }
-  return new Response(null, { status: 302, headers: { Location: naverMap(word), "Cache-Control": "no-store" } });
+  return new Response(null, { status: 302, headers: { Location: naverMap(word), "Cache-Control": "no-store", "X-Naver-Match": found } });
 }
