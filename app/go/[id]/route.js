@@ -18,8 +18,8 @@ export async function GET(req, { params }) {
     } catch { found = "error"; }
   }
   if (req.nextUrl?.searchParams.has("why")) {
-    const { items = [] } = await naverSearch("image", { display: 60, query: shopQuery(shop) }).catch(() => ({}));
-    return Response.json({ name: shop.name, road: shop.road_address, found, word, seen, images: items.map((x) => `${new URL(x.link).host} ${x.title}`) });
+    const { items = [] } = await naverSearch("image", { display: 100, query: shopQuery(shop) }).catch(() => ({}));
+    return Response.json({ name: shop.name, road: shop.road_address, found, word, seen, images: items.map((x) => `${x.link} ${x.sizewidth}x${x.sizeheight} ${x.title}`) });
   }
   return new Response(null, { status: 302, headers: { Location: naverMap(word), "Cache-Control": "no-store", "X-Naver-Match": found } });
 }
